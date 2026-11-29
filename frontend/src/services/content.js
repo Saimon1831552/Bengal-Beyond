@@ -58,12 +58,22 @@ export async function getTourReviews(tourId) {
   } catch { return NO_REVIEWS; }
 }
 
+
 export async function getTourDepartures(tourId) {
   try {
-    const j = await apiRaw(`/tours/${tourId}/departures?availableOnly=true`, 120);
+    const res = await fetch(`${API}/tours/${tourId}/departures?availableOnly=true`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+    const j = await res.json();
     const now = Date.now();
-    return (j.data ?? []).filter((d) => d.status === "scheduled" && new Date(d.starts_at).getTime() > now).slice(0, 6);
-  } catch { return []; }
+    return (j.data ?? [])
+      .filter((d) => d.status === "scheduled" && new Date(d.starts_at).getTime() > now)
+      .slice(0, 12);
+  } catch {
+    return [];
+  }
 }
 
 /* ---------- mappers: API row -> page shape ---------- */
