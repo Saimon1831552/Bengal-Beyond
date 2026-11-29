@@ -6,7 +6,7 @@
     "test": "tests"
   },
 "scripts": {
-    "start": "node src/server.js",
+    "start": "node src/server.js & node src/workers/notification.worker.js",
     "dev": "nodemon src/server.js",
     "worker:notifications": "node src/workers/notification.worker.js",
     "email:test": "node src/scripts/test-email.js",
