@@ -1,3 +1,4 @@
+// frontend/src/app/tours/[slug]/page.js
 import { notFound } from "next/navigation";
 import Container from "@/components/ui/Container";
 import JsonLd from "@/components/seo/JsonLd";
@@ -66,9 +67,12 @@ export default async function TourDetailPage({ params }) {
 
   const { total, averageRating } = reviews.summary;
 
-  // Sanitize RichContentEditor HTML on the server for safe SSR indexing
+  // 1. Sanitize all RichContentEditor HTML fields on the server for safe SSR
   const overviewHtml = t.description ? sanitizeRichHtml(t.description) : "";
-  const cancellationHtml = t.cancellationPolicy ? sanitizeRichHtml(t.cancellationPolicy) : "";
+  const cancellationHtml = t.cancellationPolicy
+    ? sanitizeRichHtml(t.cancellationPolicy)
+    : "";
+  const tripNotesHtml = t.tripNotes ? sanitizeRichHtml(t.tripNotes) : "";
 
   const sanitizedTour = {
     ...t,
@@ -82,7 +86,7 @@ export default async function TourDetailPage({ params }) {
     })),
   };
 
-  // Related tours matching destination or category first, excluding current slug
+  // 2. Related tours (matching destination first, then featured, excluding current)
   const relatedTours = allTours
     .filter((item) => item.slug !== t.slug)
     .sort((a, b) => {
@@ -90,47 +94,55 @@ export default async function TourDetailPage({ params }) {
       const bMatch = b.destination === t.destination ? 1 : 0;
       return bMatch - aMatch;
     })
-    .slice(0, 3);
+    .slice(0, 4);
 
-  // Build hero gallery slides (cover image + any additional tour media)
+  // 3. Deduplicated Hero Gallery Slides (cover image + gallery_items)
+  const seenUrls = new Set();
   const heroSlides = [
     ...(t.image ? [{ url: t.image, alt: t.imageAlt || t.title }] : []),
     ...(Array.isArray(t.gallery)
       ? t.gallery.map((g) => ({
-          url: typeof g === "string" ? g : g.url || g.image_url,
-          alt: (typeof g === "object" && g.alt) || t.title,
+          url: typeof g === "string" ? g : g.media_url || g.url || g.image_url,
+          alt: (typeof g === "object" && (g.alt_text || g.alt)) || t.title,
+          caption: typeof g === "object" ? g.title : undefined,
         }))
       : []),
-  ].filter((s) => Boolean(s.url));
+  ].filter((slide) => {
+    if (!slide.url || seenUrls.has(slide.url)) return false;
+    seenUrls.add(slide.url);
+    return true;
+  });
 
-  const faqSchemaItems = [
-    {
-      q: `What is included in the ${t.title} price?`,
-      a: "Your booking includes a dedicated English-speaking local guide, private air-conditioned transport, all listed monument or forest entry permits, and bottled drinking water.",
-    },
-    {
-      q: "Can I reschedule or cancel my departure date?",
-      a:
-        stripHtml(t.cancellationPolicy) ||
-        "Yes—enjoy free date rescheduling up to 72 hours before departure, and full refunds on cancellations made at least 7 days prior.",
-    },
-    {
-      q: `Is ${t.title} suitable for families and first-time visitors to Bangladesh?`,
-      a: "Yes. Our itineraries are privately paced with vetted hygienic dining, door-to-door transfers, and 24/7 WhatsApp concierge support.",
-    },
-    {
-      q: "Do I need to pay the full amount online today?",
-      a: "You can reserve your departure date immediately without upfront payment and confirm with our travel desk before your trip.",
-    },
-  ];
+  // 4. Dynamic FAQs from DB (`faqs` table) with clean fallback
+  const dbFaqs = Array.isArray(t.faqs) ? t.faqs : [];
+  const resolvedFaqs =
+    dbFaqs.length > 0
+      ? dbFaqs.map((f) => ({
+          id: f.id,
+          category: f.category || "General",
+          q: f.question,
+          a: stripHtml(f.answer),
+          answerHtml: sanitizeRichHtml(f.answer || ""),
+        }))
+      : [
+          {
+            id: "default-1",
+            category: "Booking",
+            q: "Can I reschedule or cancel my departure date?",
+            a:
+              stripHtml(t.cancellationPolicy) ||
+              "Free date rescheduling up to 72 hours before departure, and full refunds on cancellations made at least 7 days prior.",
+          },
+        ];
 
+  // 5. Structured JSON-LD for Google Rich Results
   const schemas = [
     tourJsonLd({
       ...t,
       hasUpcomingDepartures: deps.length > 0,
       rating: total ? { value: averageRating, count: total } : null,
     }),
-    faqJsonLd(faqSchemaItems),
+    ...(resolvedFaqs.length > 0 ? [faqJsonLd(resolvedFaqs)] : []),
     breadcrumbJsonLd([
       { name: "Home", path: "/" },
       { name: "Tours", path: "/tours" },
@@ -154,6 +166,14 @@ export default async function TourDetailPage({ params }) {
           tour={sanitizedTour}
           overviewHtml={overviewHtml}
           cancellationHtml={cancellationHtml}
+          tripNotesHtml={tripNotesHtml}
+          highlights={t.highlights || []}
+          inclusions={t.inclusions || []}
+          exclusions={t.exclusions || []}
+          whyBookWithUs={t.whyBookWithUs || []}
+          seasonalOffers={t.seasonalOffers || []}
+          addons={t.addons || []}
+          faqs={resolvedFaqs}
           departures={deps}
           reviews={reviews}
           relatedTours={relatedTours}

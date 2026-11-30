@@ -1,427 +1,668 @@
 "use client";
-import { useState, useEffect, useMemo } from "react";
+
+import { useState, useMemo } from "react";
 import Link from "next/link";
-import Stars from "@/components/ui/Stars";
-import TiltGlassCard from "@/components/tours/TiltGlassCard";
-import RelatedTourCard from "@/components/tours/RelatedTourCard";
-import api from "@/lib/axios";
-import { formatDate, formatPrice } from "@/lib/format";
+import {
+  Clock,
+  Users,
+  Compass,
+  MapPin,
+  Globe,
+  Sun,
+  CheckCircle2,
+  XCircle,
+  Sparkles,
+  Calendar,
+  Tag,
+  AlertTriangle,
+  ShieldCheck,
+  Award,
+  Headphones,
+  CalendarCheck,
+  ChevronDown,
+  Star,
+  ArrowRight,
+  MessageCircle,
+  Utensils,
+  BedDouble,
+  Loader2,
+} from "lucide-react";
 
-const BDT_PER_USD = 120;
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
-const NAV_SECTIONS = [
-  { id: "overview", label: "Overview" },
-  { id: "highlights", label: "Highlights" },
-  { id: "itinerary", label: "Itinerary" },
-  { id: "pricing", label: "Pricing" },
-  { id: "inclusions", label: "Inclusions" },
-  { id: "trip-notes", label: "Trip Notes" },
-  { id: "reviews", label: "Reviews" },
-  { id: "faq", label: "FAQ" },
-];
+const ICON_MAP = {
+  ShieldCheck,
+  Award,
+  Headphones,
+  CalendarCheck,
+  Sparkles,
+  Compass,
+};
 
-const DEFAULT_HIGHLIGHTS = [
-  { title: "Curated Local Access", text: "Explore iconic heritage landmarks and hidden natural corridors with a dedicated specialist guide." },
-  { title: "Private AC Transport", text: "Door-to-door air-conditioned vehicle and vetted river/boat transfers included throughout." },
-  { title: "Authentic Regional Cuisine", text: "Handpicked hygienic local restaurants showcasing traditional Bangladeshi flavors." },
-  { title: "Flexible Pacing", text: "Unrushed photography stops and thoughtful scheduling around golden-hour light." },
-];
+const TOUR_TYPE_LABELS = {
+  private: "Private Tour",
+  group: "Small Group Tour",
+  private_or_group: "Private or Group",
+  custom: "Tailor-Made Tour",
+};
 
-const DEFAULT_INCLUSIONS = [
-  "Dedicated English-speaking local tour guide & fixer",
-  "Private air-conditioned vehicle & fuel/driver allowance",
-  "All monument, national park & forest entry permits",
-  "Bottled mineral water & traditional welcome snacks",
-  "All applicable local taxes and service charges",
-];
+function formatMoney(amount, currency = "BDT") {
+  const num = Number(amount || 0);
+  if (currency === "BDT") {
+    return `৳${num.toLocaleString("en-BD")}`;
+  }
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 0,
+  }).format(num);
+}
 
-const DEFAULT_EXCLUSIONS = [
-  "International or domestic airfare to/from departure city",
-  "Personal travel & medical insurance",
-  "Personal shopping, tips, and optional gratuities",
-  "Alcoholic beverages or meals not listed in the itinerary",
-];
-
-const TRIP_NOTES = [
-  {
-    icon: "🏛️",
-    title: "Monument Closure Days",
-    text: "Several heritage monuments close weekly (e.g., Lalbagh Fort on Sundays; Ahsan Manzil on Thursdays). Departures automatically adjust routing.",
-  },
-  {
-    icon: "🧕",
-    title: "Dress Code & Mosque Etiquette",
-    text: "Modest clothing covering shoulders and knees is recommended; headscarves are required when entering active mosques.",
-  },
-  {
-    icon: "🚶",
-    title: "Physical Walking Pace",
-    text: "Moderate walking over historic cobbles, river jetties, or forest trails. Comfortable closed-toe walking shoes are advised.",
-  },
-  {
-    icon: "🕌",
-    title: "Friday Jumu'ah Adjustments",
-    text: "On Fridays between 12:30 PM and 2:15 PM, sightseeing pauses for midday prayer and a relaxed local lunch.",
-  },
-  {
-    icon: "💧",
-    title: "Food & Water Hygiene",
-    text: "Sealed bottled water is provided throughout. We dine exclusively at vetted, high-hygiene partner kitchens.",
-  },
-];
-
-const WHY_BOOK_US = [
-  { icon: "🧭", title: "Personal Local Fixers", text: "Born-and-raised Bangladeshi storytellers who unlock authentic neighborhood access." },
-  { icon: "🛡️", title: "Zero Forced Shopping", text: "100% focused on culture and nature—never detoured to commission souvenir shops." },
-  { icon: "🚐", title: "Vetted AC Transport & Dining", text: "Inspected modern vehicles and strict food-safety standards on every route." },
-  { icon: "🔄", title: "Free Rescheduling (72h)", text: "Change your departure date free of charge up to 72 hours before trip start." },
-  { icon: "🎟️", title: "Transparent Entry Fees", text: "No surprise gate tickets or hidden permit surcharges during your journey." },
-  { icon: "💬", title: "24/7 WhatsApp Support", text: "Direct live concierge line from pre-trip planning until your safe return." },
-];
+function formatDate(dateStr) {
+  if (!dateStr) return "";
+  return new Date(dateStr).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
 
 export default function TourDetailClient({
   tour,
-  overviewHtml,
-  cancellationHtml,
+  overviewHtml = "",
+  cancellationHtml = "",
+  tripNotesHtml = "",
+  highlights = [],
+  inclusions = [],
+  exclusions = [],
+  whyBookWithUs = [],
+  seasonalOffers = [],
+  addons = [],
+  faqs = [],
   departures = [],
-  reviews = { summary: { total: 0, averageRating: 0 }, items: [] },
+  reviews = { items: [], summary: { total: 0, averageRating: 0 } },
   relatedTours = [],
   whatsappPhone = "",
 }) {
-  const baseCurrency = tour.currency || "BDT";
-  const [currency, setCurrency] = useState(baseCurrency);
-  const [activeNav, setActiveNav] = useState("overview");
-  const [storyExpanded, setStoryExpanded] = useState(false);
-  const [openDay, setOpenDay] = useState(0);
+  // Interactive Booking State
+  const [selectedDepartureId, setSelectedDepartureId] = useState(
+    departures?.[0]?.id || ""
+  );
+  const [selectedPackageId, setSelectedPackageId] = useState(
+    tour.packages?.[0]?.id || ""
+  );
+  const [travelers, setTravelers] = useState(
+    Math.max(1, Number(tour.minGroupSize || 1))
+  );
+  const [selectedAddonIds, setSelectedAddonIds] = useState([]);
+  const [openFaqId, setOpenFaqId] = useState(faqs?.[0]?.id || null);
+  const [expandedDay, setExpandedDay] = useState(
+    tour.itineraries?.[0]?.day_number || 1
+  );
 
-  // Booking Sidebar State
-  const [selectedDepId, setSelectedDepId] = useState(departures[0]?.id ? String(departures[0].id) : "");
-  const [selectedPkgId, setSelectedPkgId] = useState(tour.packages?.[0]?.id ? String(tour.packages[0].id) : "");
-  const [adults, setAdults] = useState(2);
-  const [children, setChildren] = useState(0);
-  const [couponInput, setCouponInput] = useState("");
-  const [appliedCoupon, setAppliedCoupon] = useState(null);
-  const [couponMsg, setCouponMsg] = useState({ type: "", text: "" });
-  const [couponBusy, setCouponBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  // Quick Booking Drawer / Form State
+  const [showCheckoutForm, setShowCheckoutForm] = useState(false);
+  const [guestName, setGuestName] = useState("");
+  const [guestEmail, setGuestEmail] = useState("");
+  const [guestPhone, setGuestPhone] = useState("");
+  const [specialRequests, setSpecialRequests] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [bookingResult, setBookingResult] = useState(null);
+  const [bookingError, setBookingError] = useState("");
 
-  // Scroll-spy for sticky section bar
-  useEffect(() => {
-    const sections = NAV_SECTIONS.map((s) => document.getElementById(s.id)).filter(Boolean);
-    if (!sections.length) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.find((e) => e.isIntersecting);
-        if (visible?.target?.id) setActiveNav(visible.target.id);
-      },
-      { rootMargin: "-25% 0px -60% 0px", threshold: 0.05 }
+  const activeDeparture = useMemo(
+    () => departures.find((d) => String(d.id) === String(selectedDepartureId)),
+    [departures, selectedDepartureId]
+  );
+
+  const activePackage = useMemo(
+    () =>
+      (tour.packages || []).find(
+        (p) => String(p.id) === String(selectedPackageId)
+      ),
+    [tour.packages, selectedPackageId]
+  );
+
+  // Price Calculation
+  const pricingBreakdown = useMemo(() => {
+    const unitPrice = activePackage
+      ? Number(activePackage.price_per_person)
+      : activeDeparture?.effective_price
+      ? Number(activeDeparture.effective_price)
+      : Number(tour.basePrice || 0);
+
+    const baseSubtotal = unitPrice * travelers;
+
+    const addonsTotal = addons
+      .filter((a) => selectedAddonIds.includes(a.id))
+      .reduce((sum, a) => {
+        const price = Number(a.price || 0);
+        return sum + (a.pricing_type === "per_person" ? price * travelers : price);
+      }, 0);
+
+    return {
+      unitPrice,
+      baseSubtotal,
+      addonsTotal,
+      grandTotal: baseSubtotal + addonsTotal,
+    };
+  }, [activePackage, activeDeparture, tour.basePrice, travelers, addons, selectedAddonIds]);
+
+  const toggleAddon = (id) => {
+    setSelectedAddonIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
-    sections.forEach((sec) => observer.observe(sec));
-    return () => observer.disconnect();
-  }, []);
-
-  const convertAmount = (amount) => {
-    const val = Number(amount || 0);
-    if (currency === baseCurrency) return val;
-    if (baseCurrency === "BDT" && currency === "USD") return val / BDT_PER_USD;
-    if (baseCurrency === "USD" && currency === "BDT") return val * BDT_PER_USD;
-    return val;
   };
 
-  const moneyDisplay = (amount) => formatPrice(convertAmount(amount), currency);
-
-  const selectedDeparture = useMemo(
-    () => departures.find((d) => String(d.id) === String(selectedDepId)) || departures[0] || null,
-    [departures, selectedDepId]
-  );
-
-  const selectedPackage = useMemo(
-    () => tour.packages?.find((p) => String(p.id) === String(selectedPkgId)) || null,
-    [tour.packages, selectedPkgId]
-  );
-
-  // Base unit price (package > departure override > tour base price)
-  const unitBasePrice = useMemo(() => {
-    if (selectedPackage?.price_per_person != null) return Number(selectedPackage.price_per_person);
-    if (selectedDeparture?.price_override != null) return Number(selectedDeparture.price_override);
-    return Number(tour.price || 0);
-  }, [selectedPackage, selectedDeparture, tour.price]);
-
-  const totalGuests = adults + children;
-
-  // Group tier discount: 2 pax = 5%, 3 pax = 8%, 4+ pax = 12%
-  const groupDiscountRate = totalGuests >= 4 ? 0.12 : totalGuests === 3 ? 0.08 : totalGuests === 2 ? 0.05 : 0;
-
-  const subtotalBase = unitBasePrice * adults + unitBasePrice * 0.5 * children;
-  const groupSavings = subtotalBase * groupDiscountRate;
-  const afterGroup = Math.max(0, subtotalBase - groupSavings);
-
-  const couponSavings = useMemo(() => {
-    if (!appliedCoupon) return 0;
-    if (appliedCoupon.discount_type === "percentage") {
-      return afterGroup * (Number(appliedCoupon.discount_value) / 100);
-    }
-    return Math.min(afterGroup, Number(appliedCoupon.discount_value || 0));
-  }, [appliedCoupon, afterGroup]);
-
-  const finalTotal = Math.max(0, afterGroup - couponSavings);
-
-  const applyCoupon = async (e) => {
+  const handleBookingSubmit = async (e) => {
     e.preventDefault();
-    const code = couponInput.trim().toUpperCase();
-    if (!code) return;
-    setCouponBusy(true);
-    setCouponMsg({ type: "", text: "" });
+    setBookingError("");
+    setSubmitting(true);
+
     try {
-      const res = await api.post("/coupons/validate", {
-        code,
-        tour_id: tour.id,
-        subtotal: afterGroup,
+      const res = await fetch(`${API_BASE}/bookings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tour_id: tour.id,
+          departure_id: selectedDepartureId || null,
+          package_id: selectedPackageId || null,
+          travelers_count: travelers,
+          addon_ids: selectedAddonIds,
+          customer_name: guestName,
+          customer_email: guestEmail,
+          customer_phone: guestPhone,
+          notes: specialRequests,
+        }),
       });
-      const promo = res.data?.data || res.data;
-      setAppliedCoupon(promo);
-      setCouponMsg({ type: "ok", text: `Promo "${code}" applied!` });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Could not complete reservation.");
+      }
+
+      setBookingResult(data);
     } catch (err) {
-      setAppliedCoupon(null);
-      setCouponMsg({
-        type: "error",
-        text: err?.response?.data?.message || "Invalid or expired promo code.",
-      });
+      setBookingError(err.message || "Something went wrong. Please try again.");
     } finally {
-      setCouponBusy(false);
+      setSubmitting(false);
     }
   };
 
-  const copyShareLink = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
-    } catch {
-      // ignore clipboard errors
-    }
-  };
-
-  const groupTiers = [
-    { label: "1 Person", pax: 1, rate: 0, badge: "Solo Explorer" },
-    { label: "2 Persons", pax: 2, rate: 0.05, badge: "5% Couple Saver" },
-    { label: "3 Persons", pax: 3, rate: 0.08, badge: "8% Trio Saver" },
-    { label: "4+ Persons", pax: 4, rate: 0.12, badge: "Best Value · 12% Off", featured: true },
-  ];
-
-  const inclusionsList = useMemo(() => {
-    const pkgInc = tour.packages?.[0]?.inclusions;
-    return pkgInc?.length ? pkgInc : DEFAULT_INCLUSIONS;
-  }, [tour.packages]);
-
-  const faqs = useMemo(
-    () => [
-      {
-        q: `What is included in the ${tour.title} price?`,
-        a: `Your booking includes a dedicated English-speaking local guide, private air-conditioned transport, all listed monument or forest entry permits, and bottled drinking water.`,
-      },
-      {
-        q: "Can I reschedule or cancel my departure date?",
-        a:
-          tour.cancellationPolicy?.replace(/<[^>]*>/g, " ").trim() ||
-          "Yes—enjoy free date rescheduling up to 72 hours before departure, and full refunds on cancellations made at least 7 days prior.",
-      },
-      {
-        q: `Is ${tour.title} suitable for families and first-time visitors to Bangladesh?`,
-        a: "Yes. Our itineraries are privately paced with vetted hygienic dining, door-to-door transfers, and 24/7 WhatsApp concierge support.",
-      },
-      {
-        q: "Do I need to pay the full amount online today?",
-        a: "You can reserve your departure date immediately without upfront payment and confirm with our travel desk before your trip.",
-      },
-    ],
-    [tour.title, tour.cancellationPolicy]
-  );
-
-  const ratingBars = [5, 4, 3, 2, 1].map((star) => {
-    const count = reviews.items.filter((r) => Math.round(Number(r.rating)) === star).length;
-    const pct = reviews.summary.total ? Math.round((count / reviews.summary.total) * 100) : star === 5 ? 92 : 0;
-    return { star, count, pct };
-  });
-
-  const bookingHref = `/booking?tour=${encodeURIComponent(tour.slug)}${
-    selectedDeparture ? `&departure=${selectedDeparture.id}` : ""
-  }${selectedPackage ? `&package=${selectedPackage.id}` : ""}&adults=${adults}&children=${children}`;
-
-  const cleanPhone = String(whatsappPhone || "").replace(/[^\d]/g, "");
-  const whatsappUrl = cleanPhone
-    ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hi Bengal Beyond! I'd like to enquire about "${tour.title}".`)}`
-    : "/contact";
+  const whatsappHref = useMemo(() => {
+    const cleanPhone = String(whatsappPhone || "").replace(/[^0-9]/g, "");
+    if (!cleanPhone) return null;
+    const msg = encodeURIComponent(
+      `Hi Bengal Beyond! I'm interested in "${tour.title}" for ${travelers} traveler(s).`
+    );
+    return `https://wa.me/${cleanPhone}?text=${msg}`;
+  }, [whatsappPhone, tour.title, travelers]);
 
   return (
-    <div className="pb-24 lg:pb-12">
-      {/* Sticky Frosted-Glass Anchor Navigation Bar */}
+    <div className="pb-20">
+      {/* Sticky Section Anchor Bar */}
       <nav
         aria-label="Tour sections"
-        className="sticky top-16 z-30 mt-6 overflow-x-auto rounded-2xl glass-panel px-3 py-2.5"
+        className="sticky top-16 z-30 mb-8 flex gap-2 overflow-x-auto rounded-2xl border border-stone-200/80 bg-white/85 px-4 py-2.5 backdrop-blur-md shadow-sm"
       >
-        <div className="flex items-center justify-between gap-4">
-          <ul className="flex items-center gap-1.5 text-xs font-semibold sm:text-sm">
-            {NAV_SECTIONS.map((sec) => {
-              const active = activeNav === sec.id;
-              return (
-                <li key={sec.id}>
-                  <a
-                    href={`#${sec.id}`}
-                    className={`block whitespace-nowrap rounded-full px-3.5 py-1.5 transition ${
-                      active
-                        ? "bg-primary text-white shadow-sm"
-                        : "text-foreground/75 hover:bg-primary/10 hover:text-primary"
-                    }`}
-                  >
-                    {sec.label}
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-
-          {/* Global BDT / USD Currency Toggle */}
-          <div
-            role="group"
-            aria-label="Currency selector"
-            className="inline-flex shrink-0 items-center rounded-full border border-border bg-white/90 p-0.5 text-xs font-bold"
+        {[
+          { id: "quick-view", label: "Quick View" },
+          { id: "overview", label: "Overview & Itinerary" },
+          { id: "highlights", label: "Highlights" },
+          { id: "pricing", label: "Price & Offers" },
+          { id: "inclusions", label: "Inclusions" },
+          { id: "trip-note", label: "Trip Note" },
+          { id: "why-us", label: "Why Book With Us" },
+          { id: "faq", label: "FAQ" },
+        ].map((nav) => (
+          <a
+            key={nav.id}
+            href={`#${nav.id}`}
+            className="whitespace-nowrap rounded-xl px-3 py-1.5 text-xs sm:text-sm font-medium text-stone-600 transition hover:bg-emerald-50 hover:text-emerald-700"
           >
-            {["BDT", "USD"].map((code) => (
-              <button
-                key={code}
-                type="button"
-                onClick={() => setCurrency(code)}
-                className={`rounded-full px-3 py-1 transition ${
-                  currency === code ? "bg-primary text-white" : "text-muted hover:text-primary"
-                }`}
-              >
-                {code === "BDT" ? "৳ BDT" : "$ USD"}
-              </button>
-            ))}
-          </div>
-        </div>
+            {nav.label}
+          </a>
+        ))}
       </nav>
 
-      {/* Desktop 2-Column Split: 68% Main Content / 32% Sticky Glass Sidebar */}
-      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_410px]">
-        {/* LEFT COLUMN (68%) */}
-        <div className="space-y-12">
-          {/* 1. Quick View on Details (4-Card Glass Bento Grid) */}
-          <section aria-label="Quick tour facts" className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-            {[
-              { icon: "📍", label: "Location", value: tour.destination || "Bangladesh" },
-              {
-                icon: "⏳",
-                label: "Duration",
-                value: `${tour.days} ${tour.days === 1 ? "Day" : "Days"} / ${Math.max(0, tour.days - 1)} ${
-                  tour.days - 1 === 1 ? "Night" : "Nights"
-                }`,
-              },
-              { icon: "✨", label: "Tour Style", value: tour.categories?.[0] || tour.category || "Private Guided" },
-              { icon: "🌤️", label: "Best Time", value: "Oct – Mar (Cool & Dry)" },
-            ].map((item) => (
-              <TiltGlassCard key={item.label} className="glass-panel rounded-2xl p-4">
-                <span className="text-xl" aria-hidden="true">{item.icon}</span>
-                <p className="mt-2 text-[11px] font-bold uppercase tracking-wider text-muted">{item.label}</p>
-                <p className="mt-0.5 text-sm font-semibold text-primary">{item.value}</p>
-              </TiltGlassCard>
-            ))}
-          </section>
+      {/* Main 12-Column Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* LEFT 8 COLUMNS: Sections 1 to 8 + Reviews */}
+        <div className="lg:col-span-8 space-y-10">
+          {/* SECTION 1: Quick View on Details */}
+          <section
+            id="quick-view"
+            className="scroll-mt-32 rounded-3xl border border-stone-200/80 bg-white p-6 sm:p-8 shadow-sm"
+          >
+            <h2 className="text-lg font-bold text-stone-900 mb-5">
+              Quick View on Details
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <div className="flex items-start gap-3 rounded-2xl bg-stone-50 p-3.5">
+                <Clock className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-stone-500">Duration</p>
+                  <p className="text-sm font-semibold text-stone-900">
+                    {tour.days} {tour.days === 1 ? "Day" : "Days"}
+                  </p>
+                </div>
+              </div>
 
-          {/* 2. Overview (Sanitized RichContentEditor HTML) */}
-          <section id="overview" className="scroll-mt-32 rounded-3xl glass-panel p-6 sm:p-8">
-            <span className="text-xs font-bold uppercase tracking-widest text-accent">The Experience</span>
-            <h2 className="mt-1 font-display text-2xl font-semibold text-primary sm:text-3xl">Overview</h2>
-            {tour.summary && (
-              <blockquote className="mt-4 border-l-4 border-amber-500 bg-amber-500/10 px-4 py-3 text-base font-medium italic text-primary rounded-r-xl">
-                {tour.summary}
-              </blockquote>
-            )}
-            {overviewHtml && (
-              <>
-                <div
-                  className={`blog-prose mt-5 text-foreground/85 ${
-                    !storyExpanded ? "line-clamp-6 sm:line-clamp-none" : ""
-                  }`}
-                  dangerouslySetInnerHTML={{ __html: overviewHtml }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setStoryExpanded((v) => !v)}
-                  className="mt-3 text-xs font-bold uppercase tracking-wider text-accent underline sm:hidden"
-                >
-                  {storyExpanded ? "Show Less" : "Read Full Story"}
-                </button>
-              </>
-            )}
-          </section>
+              <div className="flex items-start gap-3 rounded-2xl bg-stone-50 p-3.5">
+                <Users className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-stone-500">Group Size</p>
+                  <p className="text-sm font-semibold text-stone-900">
+                    {tour.minGroupSize}–{tour.maxGroupSize} Travelers
+                  </p>
+                </div>
+              </div>
 
-          {/* 3. Tour Highlights */}
-          <section id="highlights" className="scroll-mt-32">
-            <span className="text-xs font-bold uppercase tracking-widest text-accent">Curated Moments</span>
-            <h2 className="mt-1 font-display text-2xl font-semibold text-primary sm:text-3xl">Tour Highlights</h2>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              {DEFAULT_HIGHLIGHTS.map((h) => (
-                <TiltGlassCard key={h.title} className="glass-panel flex items-start gap-3.5 rounded-2xl p-5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-800 to-emerald-950 text-sm font-bold text-amber-300 shadow">
-                    ✦
-                  </span>
-                  <div>
-                    <h3 className="font-semibold text-primary">{h.title}</h3>
-                    <p className="mt-1 text-xs leading-relaxed text-muted">{h.text}</p>
-                  </div>
-                </TiltGlassCard>
-              ))}
+              <div className="flex items-start gap-3 rounded-2xl bg-stone-50 p-3.5">
+                <Compass className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-stone-500">Tour Style</p>
+                  <p className="text-sm font-semibold text-stone-900">
+                    {TOUR_TYPE_LABELS[tour.tourType] || "Guided Tour"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 rounded-2xl bg-stone-50 p-3.5">
+                <Globe className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-stone-500">Languages</p>
+                  <p className="text-sm font-semibold text-stone-900">
+                    {tour.languages}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 rounded-2xl bg-stone-50 p-3.5">
+                <Sun className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-stone-500">Best Season</p>
+                  <p className="text-sm font-semibold text-stone-900">
+                    {tour.bestSeason}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 rounded-2xl bg-stone-50 p-3.5">
+                <MapPin className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-stone-500">Pickup / Start</p>
+                  <p className="text-sm font-semibold text-stone-900 line-clamp-2">
+                    {tour.meetingPoint || tour.destination || "Flexible Pickup"}
+                  </p>
+                </div>
+              </div>
             </div>
           </section>
 
-          {/* 4. Day-by-Day / Stop-by-Stop Itinerary */}
-          <section id="itinerary" className="scroll-mt-32">
-            <span className="text-xs font-bold uppercase tracking-widest text-accent">Route &amp; Schedule</span>
-            <h2 className="mt-1 font-display text-2xl font-semibold text-primary sm:text-3xl">
-              {tour.days === 1 ? "Stop-by-Stop Schedule" : "Day-by-Day Itinerary"}
-            </h2>
-            {tour.itineraries?.length > 0 ? (
-              <div className="mt-5 space-y-3.5">
-                {tour.itineraries.map((day, idx) => {
-                  const isOpen = openDay === idx;
+          {/* SECTION 2: Overview & Day-by-Day Itinerary */}
+          <section
+            id="overview"
+            className="scroll-mt-32 rounded-3xl border border-stone-200/80 bg-white p-6 sm:p-8 shadow-sm"
+          >
+            <h2 className="text-xl font-bold text-stone-900 mb-4">Overview</h2>
+            {overviewHtml ? (
+              <div
+                className="prose prose-stone max-w-none text-stone-700 leading-relaxed"
+                dangerouslySetInnerHTML={{ __html: overviewHtml }}
+              />
+            ) : (
+              <p className="text-stone-700 leading-relaxed">{tour.summary}</p>
+            )}
+
+            {/* Day-by-Day Itinerary Accordion */}
+            {tour.itineraries?.length > 0 && (
+              <div className="mt-8 border-t border-stone-100 pt-6">
+                <h3 className="text-lg font-bold text-stone-900 mb-4">
+                  Day-by-Day Itinerary
+                </h3>
+                <div className="space-y-3">
+                  {tour.itineraries.map((day) => {
+                    const isOpen = expandedDay === day.day_number;
+                    return (
+                      <div
+                        key={day.id || day.day_number}
+                        className="overflow-hidden rounded-2xl border border-stone-200/90 bg-stone-50/50"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedDay(isOpen ? null : day.day_number)
+                          }
+                          className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-stone-100/70 transition"
+                        >
+                          <div className="flex items-center gap-3">
+                            <span className="inline-flex h-8 w-16 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-xs font-bold text-white">
+                              Day {day.day_number}
+                            </span>
+                            <span className="font-semibold text-stone-900">
+                              {day.title}
+                            </span>
+                          </div>
+                          <ChevronDown
+                            className={`h-5 w-5 text-stone-500 transition-transform ${
+                              isOpen ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
+
+                        {isOpen && (
+                          <div className="border-t border-stone-200/70 bg-white px-5 py-4 text-sm text-stone-700 space-y-3">
+                            {day.descriptionHtml ? (
+                              <div
+                                className="prose prose-sm prose-stone max-w-none"
+                                dangerouslySetInnerHTML={{
+                                  __html: day.descriptionHtml,
+                                }}
+                              />
+                            ) : (
+                              <p>{day.description}</p>
+                            )}
+
+                            {(day.meals || day.accommodation_note) && (
+                              <div className="flex flex-wrap gap-4 pt-2 text-xs text-stone-600 border-t border-stone-100">
+                                {day.meals && (
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <Utensils className="h-3.5 w-3.5 text-emerald-600" />
+                                    <strong>Meals:</strong> {day.meals}
+                                  </span>
+                                )}
+                                {day.accommodation_note && (
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <BedDouble className="h-3.5 w-3.5 text-emerald-600" />
+                                    <strong>Stay:</strong>{" "}
+                                    {day.accommodation_note}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* SECTION 3: Tour Highlights */}
+          {highlights.length > 0 && (
+            <section
+              id="highlights"
+              className="scroll-mt-32 rounded-3xl border border-stone-200/80 bg-white p-6 sm:p-8 shadow-sm"
+            >
+              <h2 className="text-xl font-bold text-stone-900 mb-5">
+                Tour Highlights
+              </h2>
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {highlights.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-start gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4"
+                  >
+                    <Sparkles className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                    <span className="text-sm font-medium text-stone-800 leading-snug">
+                      {item.highlight_text}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {/* SECTION 4: Tour Price & Offers */}
+          <section
+            id="pricing"
+            className="scroll-mt-32 rounded-3xl border border-stone-200/80 bg-white p-6 sm:p-8 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+              <h2 className="text-xl font-bold text-stone-900">
+                Tour Price & Offers
+              </h2>
+              <span className="text-sm text-stone-500">
+                Starting from{" "}
+                <strong className="text-lg text-emerald-700">
+                  {formatMoney(tour.basePrice, tour.currency)}
+                </strong>{" "}
+                / person
+              </span>
+            </div>
+
+            {/* Active Seasonal Offers */}
+            {seasonalOffers.length > 0 && (
+              <div className="mb-6 space-y-2.5">
+                {seasonalOffers.map((offer) => (
+                  <div
+                    key={offer.id}
+                    className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4"
+                  >
+                    <Tag className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-bold text-amber-900">
+                        {offer.season_name} ({formatDate(offer.start_date)} –{" "}
+                        {formatDate(offer.end_date)})
+                      </p>
+                      {offer.description && (
+                        <p className="text-xs text-amber-800 mt-0.5">
+                          {offer.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Tiered Packages */}
+            {tour.packages?.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {tour.packages.map((pkg) => {
+                  const isSelected = String(pkg.id) === String(selectedPackageId);
                   return (
-                    <div key={day.id || idx} className="overflow-hidden rounded-2xl glass-panel">
+                    <div
+                      key={pkg.id}
+                      onClick={() => setSelectedPackageId(pkg.id)}
+                      className={`cursor-pointer rounded-2xl border-2 p-5 transition-all ${
+                        isSelected
+                          ? "border-emerald-600 bg-emerald-50/30 shadow-md"
+                          : "border-stone-200 hover:border-emerald-300"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="font-bold text-stone-900">{pkg.name}</h3>
+                        <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                          {formatMoney(pkg.price_per_person, tour.currency)}
+                        </span>
+                      </div>
+                      {pkg.description && (
+                        <p className="mt-2 text-xs text-stone-600">
+                          {pkg.description}
+                        </p>
+                      )}
+                      {Array.isArray(pkg.inclusions) && pkg.inclusions.length > 0 && (
+                        <ul className="mt-3 space-y-1 border-t border-stone-100 pt-3">
+                          {pkg.inclusions.map((inc, i) => (
+                            <li
+                              key={i}
+                              className="flex items-center gap-1.5 text-xs text-stone-700"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                              {inc}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-stone-50 p-5 text-sm text-stone-700">
+                Standard all-inclusive per-person rate:{" "}
+                <strong>{formatMoney(tour.basePrice, tour.currency)}</strong>.
+                Select your preferred departure date on the right to reserve seats.
+              </div>
+            )}
+          </section>
+
+          {/* SECTION 5: Inclusions & Exclusions */}
+          {(inclusions.length > 0 || exclusions.length > 0) && (
+            <section
+              id="inclusions"
+              className="scroll-mt-32 rounded-3xl border border-stone-200/80 bg-white p-6 sm:p-8 shadow-sm"
+            >
+              <h2 className="text-xl font-bold text-stone-900 mb-5">
+                Inclusions & Exclusions
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-emerald-700 mb-3">
+                    What&apos;s Included
+                  </h3>
+                  <ul className="space-y-2.5">
+                    {inclusions.map((inc) => (
+                      <li
+                        key={inc.id}
+                        className="flex items-start gap-2.5 text-sm text-stone-700"
+                      >
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{inc.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-rose-700 mb-3">
+                    What&apos;s Excluded
+                  </h3>
+                  <ul className="space-y-2.5">
+                    {exclusions.map((exc) => (
+                      <li
+                        key={exc.id}
+                        className="flex items-start gap-2.5 text-sm text-stone-600"
+                      >
+                        <XCircle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
+                        <span>{exc.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* SECTION 6: Trip Note & Cancellation Policy */}
+          {(tripNotesHtml || cancellationHtml) && (
+            <section
+              id="trip-note"
+              className="scroll-mt-32 rounded-3xl border border-stone-200/80 bg-white p-6 sm:p-8 shadow-sm space-y-6"
+            >
+              {tripNotesHtml && (
+                <div>
+                  <div className="flex items-center gap-2 mb-3">
+                    <AlertTriangle className="h-5 w-5 text-amber-600" />
+                    <h2 className="text-xl font-bold text-stone-900">
+                      Trip Note & Advisories
+                    </h2>
+                  </div>
+                  <div
+                    className="prose prose-sm prose-stone max-w-none rounded-2xl bg-amber-50/50 border border-amber-100 p-5 text-stone-700"
+                    dangerouslySetInnerHTML={{ __html: tripNotesHtml }}
+                  />
+                </div>
+              )}
+
+              {cancellationHtml && (
+                <div>
+                  <h3 className="text-base font-bold text-stone-900 mb-2">
+                    Cancellation & Rescheduling Policy
+                  </h3>
+                  <div
+                    className="prose prose-sm prose-stone max-w-none text-stone-600"
+                    dangerouslySetInnerHTML={{ __html: cancellationHtml }}
+                  />
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* SECTION 7: Why Book This Tour With Us */}
+          {whyBookWithUs.length > 0 && (
+            <section
+              id="why-us"
+              className="scroll-mt-32 rounded-3xl border border-emerald-900/10 bg-gradient-to-br from-emerald-950 to-stone-900 p-6 sm:p-8 text-white shadow-lg"
+            >
+              <h2 className="text-xl font-bold mb-2">
+                Why Book This Tour With Bengal Beyond
+              </h2>
+              <p className="text-sm text-emerald-200/80 mb-6">
+                Local expertise, transparent pricing, and dedicated on-ground support across Bangladesh.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {whyBookWithUs.map((vp) => {
+                  const IconComp = ICON_MAP[vp.icon_name] || ShieldCheck;
+                  return (
+                    <div
+                      key={vp.id}
+                      className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-sm"
+                    >
+                      <IconComp className="h-6 w-6 text-emerald-400 mb-2.5" />
+                      <h3 className="font-semibold text-white">{vp.title}</h3>
+                      <p className="mt-1 text-xs text-stone-300 leading-relaxed">
+                        {vp.description}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* SECTION 8: FAQ Accordion */}
+          {faqs.length > 0 && (
+            <section
+              id="faq"
+              className="scroll-mt-32 rounded-3xl border border-stone-200/80 bg-white p-6 sm:p-8 shadow-sm"
+            >
+              <h2 className="text-xl font-bold text-stone-900 mb-5">
+                Frequently Asked Questions
+              </h2>
+              <div className="divide-y divide-stone-200">
+                {faqs.map((faq) => {
+                  const isOpen = openFaqId === faq.id;
+                  return (
+                    <div key={faq.id} className="py-4 first:pt-0 last:pb-0">
                       <button
                         type="button"
-                        onClick={() => setOpenDay(isOpen ? -1 : idx)}
-                        aria-expanded={isOpen}
-                        className="flex w-full items-center justify-between gap-4 p-5 text-left"
+                        onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
+                        className="flex w-full items-center justify-between gap-4 text-left"
                       >
-                        <div className="flex flex-wrap items-center gap-3">
-                          <span className="rounded-full bg-primary px-3.5 py-1 text-xs font-bold text-amber-200">
-                            Day {day.day_number || idx + 1}
-                          </span>
-                          <span className="font-display text-lg font-semibold text-primary">{day.title}</span>
-                        </div>
-                        <span className="text-lg font-bold text-accent">{isOpen ? "−" : "+"}</span>
+                        <span className="font-semibold text-stone-900 text-sm sm:text-base">
+                          {faq.q}
+                        </span>
+                        <ChevronDown
+                          className={`h-5 w-5 text-stone-500 shrink-0 transition-transform ${
+                            isOpen ? "rotate-180" : ""
+                          }`}
+                        />
                       </button>
-
                       {isOpen && (
-                        <div className="border-t border-border/60 px-5 pb-5 pt-4">
-                          <div
-                            className="blog-prose text-sm text-foreground/85"
-                            dangerouslySetInnerHTML={{ __html: day.descriptionHtml || day.description }}
-                          />
-                          {(day.meals || day.accommodation_note) && (
-                            <div className="mt-4 flex flex-wrap gap-3 text-xs">
-                              {day.meals && (
-                                <span className="rounded-full bg-emerald-900/10 px-3 py-1 font-medium text-primary">
-                                  🍽️ Meals: {day.meals}
-                                </span>
-                              )}
-                              {day.accommodation_note && (
-                                <span className="rounded-full bg-amber-500/15 px-3 py-1 font-medium text-primary">
-                                  🛏️ Stay: {day.accommodation_note}
-                                </span>
-                              )}
-                            </div>
+                        <div className="mt-2.5 text-sm text-stone-600 leading-relaxed">
+                          {faq.answerHtml ? (
+                            <div
+                              dangerouslySetInnerHTML={{
+                                __html: faq.answerHtml,
+                              }}
+                            />
+                          ) : (
+                            <p>{faq.a}</p>
                           )}
                         </div>
                       )}
@@ -429,354 +670,188 @@ export default function TourDetailClient({
                   );
                 })}
               </div>
-            ) : (
-              <div className="mt-5 rounded-2xl glass-panel p-6 text-sm text-muted">
-                Full hour-by-hour private routing is customized to your hotel pickup location and departure date.
-              </div>
-            )}
-          </section>
+            </section>
+          )}
 
-          {/* 5. Tour Price & Group Offers (3D Tilting Glass Tier Cards) */}
-          <section id="pricing" className="scroll-mt-32">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-widest text-accent">Transparent Rates</span>
-                <h2 className="mt-1 font-display text-2xl font-semibold text-primary sm:text-3xl">
-                  Tour Price &amp; Group Offers
+          {/* Traveler Reviews */}
+          {reviews?.items?.length > 0 && (
+            <section className="rounded-3xl border border-stone-200/80 bg-white p-6 sm:p-8 shadow-sm">
+              <div className="flex items-center justify-between mb-5">
+                <h2 className="text-xl font-bold text-stone-900">
+                  Traveler Reviews ({reviews.summary.total})
                 </h2>
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-sm font-bold text-amber-800">
+                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                  {Number(reviews.summary.averageRating).toFixed(1)} / 5.0
+                </span>
               </div>
-              <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-3.5 py-1 text-xs font-bold text-primary">
-                Member &amp; Group Tier Savings Active
-              </span>
-            </div>
-
-            {tour.price != null ? (
-              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {groupTiers.map((tier) => {
-                  const tierPrice = Number(tour.price) * (1 - tier.rate);
-                  return (
-                    <TiltGlassCard
-                      key={tier.label}
-                      onClick={() => setAdults(tier.pax)}
-                      className={`cursor-pointer rounded-2xl p-5 ${
-                        tier.featured
-                          ? "bg-gradient-to-br from-emerald-950 via-slate-900 to-emerald-900 text-white shadow-xl ring-2 ring-amber-400"
-                          : "glass-panel text-primary"
-                      }`}
-                    >
-                      <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          tier.featured ? "bg-amber-400 text-slate-950" : "bg-primary/10 text-primary"
-                        }`}
-                      >
-                        {tier.badge}
-                      </span>
-                      <p className={`mt-3 text-sm font-semibold ${tier.featured ? "text-white/85" : "text-muted"}`}>
-                        {tier.label}
-                      </p>
-                      <p className="mt-1 font-display text-2xl font-bold">{moneyDisplay(tierPrice)}</p>
-                      <p className={`text-[11px] ${tier.featured ? "text-amber-200/80" : "text-muted"}`}>
-                        per adult · click to select
-                      </p>
-                    </TiltGlassCard>
-                  );
-                })}
-              </div>
-            ) : null}
-
-            {/* Optional Tour Packages & Add-ons */}
-            {tour.packages?.length > 0 && (
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                {tour.packages.map((pkg) => (
-                  <div key={pkg.id} className="rounded-2xl glass-panel p-5">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-display text-lg font-semibold text-primary">{pkg.name}</h3>
-                      <span className="font-display text-lg font-bold text-primary">
-                        {moneyDisplay(pkg.price_per_person)}
-                      </span>
-                    </div>
-                    {pkg.descriptionHtml && (
-                      <div
-                        className="blog-prose mt-2 text-xs text-muted"
-                        dangerouslySetInnerHTML={{ __html: pkg.descriptionHtml }}
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* 6. Inclusions & Exclusions */}
-          <section id="inclusions" className="scroll-mt-32 grid gap-5 sm:grid-cols-2">
-            <div className="rounded-3xl border border-emerald-600/25 bg-emerald-950/[0.04] p-6 backdrop-blur-md">
-              <h2 className="font-display text-xl font-semibold text-primary">What&apos;s Included</h2>
-              <ul className="mt-4 space-y-2.5 text-sm text-foreground/85">
-                {inclusionsList.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white">
-                      ✓
-                    </span>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="rounded-3xl border border-rose-500/20 bg-rose-950/[0.03] p-6 backdrop-blur-md">
-              <h2 className="font-display text-xl font-semibold text-primary">What&apos;s Excluded</h2>
-              <ul className="mt-4 space-y-2.5 text-sm text-foreground/75">
-                {DEFAULT_EXCLUSIONS.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-xs font-bold text-rose-700">
-                      ✕
-                    </span>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </section>
-
-          {/* 7. Trip Note (Cultural & Practical Advisories) */}
-          <section id="trip-notes" className="scroll-mt-32">
-            <span className="text-xs font-bold uppercase tracking-widest text-accent">Before You Go</span>
-            <h2 className="mt-1 font-display text-2xl font-semibold text-primary sm:text-3xl">Trip Notes &amp; Advisories</h2>
-            <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
-              {TRIP_NOTES.map((note) => (
-                <div key={note.title} className="rounded-2xl glass-panel p-4">
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-lg" aria-hidden="true">{note.icon}</span>
-                    <h3 className="text-sm font-bold text-primary">{note.title}</h3>
-                  </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-muted">{note.text}</p>
-                </div>
-              ))}
-            </div>
-
-            {cancellationHtml && (
-              <div className="mt-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5">
-                <h3 className="text-sm font-bold text-primary">Cancellation &amp; Rescheduling Policy</h3>
-                <div
-                  className="blog-prose mt-2 text-xs text-foreground/80"
-                  dangerouslySetInnerHTML={{ __html: cancellationHtml }}
-                />
-              </div>
-            )}
-          </section>
-
-          {/* 8. Why Book This Tour With Us (2x3 Trust Grid) */}
-          <section aria-label="Why book with Bengal Beyond">
-            <span className="text-xs font-bold uppercase tracking-widest text-accent">The Bengal Beyond Standard</span>
-            <h2 className="mt-1 font-display text-2xl font-semibold text-primary sm:text-3xl">
-              Why Book This Tour With Us
-            </h2>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {WHY_BOOK_US.map((w) => (
-                <TiltGlassCard key={w.title} className="glass-panel rounded-2xl p-5">
-                  <span className="text-2xl" aria-hidden="true">{w.icon}</span>
-                  <h3 className="mt-2.5 text-sm font-bold text-primary">{w.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-muted">{w.text}</p>
-                </TiltGlassCard>
-              ))}
-            </div>
-          </section>
-
-          {/* 9. Verified Traveller Reviews */}
-          <section id="reviews" className="scroll-mt-32 rounded-3xl glass-panel p-6 sm:p-8">
-            <span className="text-xs font-bold uppercase tracking-widest text-accent">Guest Stories</span>
-            <h2 className="mt-1 font-display text-2xl font-semibold text-primary sm:text-3xl">
-              Verified Traveller Reviews
-            </h2>
-
-            <div className="mt-5 grid gap-6 sm:grid-cols-[200px_1fr] items-center rounded-2xl bg-primary/5 p-5">
-              <div className="text-center sm:border-r sm:border-border/70 sm:pr-5">
-                <p className="font-display text-4xl font-bold text-primary">
-                  {reviews.summary.total ? reviews.summary.averageRating : "4.9"}
-                </p>
-                <div className="mt-1 flex justify-center">
-                  <Stars value={reviews.summary.total ? reviews.summary.averageRating : 4.9} />
-                </div>
-                <p className="mt-1 text-xs text-muted">
-                  {reviews.summary.total
-                    ? `Based on ${reviews.summary.total} verified trips`
-                    : "Boutique Small-Group Standard"}
-                </p>
-              </div>
-              <div className="space-y-1.5">
-                {ratingBars.map((b) => (
-                  <div key={b.star} className="flex items-center gap-2.5 text-xs">
-                    <span className="w-8 font-semibold text-primary">{b.star} ★</span>
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-primary/10">
-                      <div className="h-full rounded-full bg-amber-500" style={{ width: `${b.pct}%` }} />
-                    </div>
-                    <span className="w-8 text-right text-muted">{b.count}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {reviews.items.length > 0 ? (
-              <ul className="mt-6 space-y-4">
-                {reviews.items.map((r) => (
-                  <li key={r.id} className="rounded-2xl border border-border/80 bg-white/90 p-5">
+              <div className="space-y-4">
+                {reviews.items.map((rev) => (
+                  <div
+                    key={rev.id}
+                    className="rounded-2xl bg-stone-50 p-4 border border-stone-100"
+                  >
                     <div className="flex items-center justify-between">
-                      <p className="font-semibold text-primary">{r.reviewerName.split(" ")[0]}</p>
-                      <Stars value={r.rating} />
-                    </div>
-                    {r.reviewText && <p className="mt-2 text-sm leading-relaxed text-foreground/80">{r.reviewText}</p>}
-                    {r.adminReply && (
-                      <p className="mt-3 rounded-xl bg-accent/10 p-3 text-xs">
-                        <strong>Reply from Bengal Beyond:</strong> {r.adminReply}
+                      <p className="font-semibold text-sm text-stone-900">
+                        {rev.reviewer_name}
                       </p>
+                      <span className="text-xs text-amber-600 font-semibold">
+                        {"★".repeat(rev.rating)}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm text-stone-700">
+                      {rev.review_text}
+                    </p>
+                    {rev.admin_reply && (
+                      <div className="mt-3 rounded-xl bg-white p-3 text-xs text-stone-600 border-l-2 border-emerald-600">
+                        <strong>Bengal Beyond Response:</strong>{" "}
+                        {rev.admin_reply}
+                      </div>
                     )}
-                    <p className="mt-2 text-[11px] text-muted">{formatDate(r.createdAt)}</p>
-                  </li>
+                  </div>
                 ))}
-              </ul>
-            ) : (
-              <p className="mt-4 text-sm text-muted">
-                No written reviews published for this departure yet—reviews appear automatically after travellers complete their journey.
-              </p>
-            )}
-          </section>
-
-          {/* 10. FAQ (SSR <details> Accordion for FAQPage Schema Eligibility) */}
-          <section id="faq" className="scroll-mt-32">
-            <span className="text-xs font-bold uppercase tracking-widest text-accent">Common Questions</span>
-            <h2 className="mt-1 font-display text-2xl font-semibold text-primary sm:text-3xl">
-              Frequently Asked Questions
-            </h2>
-            <div className="mt-5 space-y-3">
-              {faqs.map((item) => (
-                <details
-                  key={item.q}
-                  className="group rounded-2xl glass-panel p-5 open:ring-1 open:ring-primary/25"
-                >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold text-primary">
-                    <span>{item.q}</span>
-                    <span className="text-lg text-accent transition-transform group-open:rotate-45">+</span>
-                  </summary>
-                  <p className="mt-3 border-t border-border/60 pt-3 text-sm leading-relaxed text-foreground/80">
-                    {item.a}
-                  </p>
-                </details>
-              ))}
-            </div>
-          </section>
+              </div>
+            </section>
+          )}
         </div>
 
-        {/* RIGHT COLUMN (32%): Sticky Frosted-Glass Booking Widget */}
-        <aside id="booking-console" className="h-fit lg:sticky lg:top-32">
-          <div className="rounded-3xl glass-panel p-6 shadow-xl ring-1 ring-primary/10">
-            <div className="flex items-baseline justify-between border-b border-border/70 pb-4">
-              <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted">Starting from</span>
-                <p className="font-display text-3xl font-bold text-primary">
-                  {tour.price != null ? moneyDisplay(unitBasePrice) : "Custom"}
-                </p>
-              </div>
-              <span className="rounded-full bg-emerald-900/10 px-3 py-1 text-xs font-semibold text-primary">
-                per person
+        {/* RIGHT 4 COLUMNS: SECTION 9 — Sticky Glassmorphic Booking Card */}
+        <aside
+          id="booking"
+          className="lg:col-span-4 lg:sticky lg:top-28 rounded-3xl border border-stone-200 bg-white/95 p-6 shadow-xl backdrop-blur-md"
+        >
+          <div className="flex items-baseline justify-between border-b border-stone-100 pb-4">
+            <div>
+              <span className="text-xs uppercase tracking-wider text-stone-500">
+                From
               </span>
+              <p className="text-2xl font-extrabold text-stone-900">
+                {formatMoney(pricingBreakdown.unitPrice, tour.currency)}
+                <span className="text-xs font-normal text-stone-500">
+                  {" "}
+                  / person
+                </span>
+              </p>
             </div>
+            {activeDeparture && (
+              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                {activeDeparture.seats_available} seats left
+              </span>
+            )}
+          </div>
 
-            <div className="mt-5 space-y-4">
+          {bookingResult ? (
+            <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center space-y-3">
+              <CheckCircle2 className="h-10 w-10 text-emerald-600 mx-auto" />
+              <h3 className="font-bold text-emerald-950">
+                Seats Reserved!
+              </h3>
+              <p className="text-xs text-emerald-800">
+                Booking Reference:{" "}
+                <strong>
+                  {bookingResult.booking_code || bookingResult.id || "Confirmed"}
+                </strong>
+                . Check your email for itinerary and payment details.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setBookingResult(null);
+                  setShowCheckoutForm(false);
+                }}
+                className="w-full rounded-xl bg-emerald-700 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
+              >
+                Make Another Inquiry
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleBookingSubmit} className="mt-5 space-y-4">
               {/* Departure Date Selector */}
               <div>
-                <label htmlFor="dep-select" className="block text-xs font-bold uppercase tracking-wider text-primary">
+                <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                  <Calendar className="inline h-3.5 w-3.5 mr-1 text-emerald-600" />
                   Select Departure Date
                 </label>
                 {departures.length > 0 ? (
-                  <>
-                    <select
-                      id="dep-select"
-                      value={selectedDepId}
-                      onChange={(e) => setSelectedDepId(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-border bg-white px-3.5 py-2.5 text-sm font-medium text-primary outline-none focus:border-accent"
-                    >
-                      {departures.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {formatDate(d.starts_at)} — {d.seats_available} seats available
-                        </option>
-                      ))}
-                    </select>
-                    {selectedDeparture && Number(selectedDeparture.seats_available) <= 5 && (
-                      <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-0.5 text-xs font-bold text-amber-900">
-                        🔥 Only {selectedDeparture.seats_available} seats left on this date!
-                      </p>
-                    )}
-                  </>
+                  <select
+                    value={selectedDepartureId}
+                    onChange={(e) => setSelectedDepartureId(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-600 focus:outline-none"
+                  >
+                    {departures.map((dep) => (
+                      <option
+                        key={dep.id}
+                        value={dep.id}
+                        disabled={dep.seats_available <= 0}
+                      >
+                        {formatDate(dep.starts_at)} —{" "}
+                        {dep.seats_available > 0
+                          ? `${dep.seats_available} seats (${formatMoney(
+                              dep.effective_price,
+                              tour.currency
+                            )})`
+                          : "Sold Out"}
+                      </option>
+                    ))}
+                  </select>
                 ) : (
-                  <p className="mt-1.5 rounded-xl bg-amber-500/10 p-3 text-xs text-primary">
-                    Custom private dates available on request.
-                  </p>
+                  <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-600">
+                    Flexible private departure — request your preferred date below.
+                  </div>
                 )}
               </div>
 
-              {/* Package Tier Selector (when packages exist) */}
+              {/* Package Selector */}
               {tour.packages?.length > 0 && (
                 <div>
-                  <label htmlFor="pkg-select" className="block text-xs font-bold uppercase tracking-wider text-primary">
-                    Package Tier
+                  <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                    Select Package Tier
                   </label>
                   <select
-                    id="pkg-select"
-                    value={selectedPkgId}
-                    onChange={(e) => setSelectedPkgId(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-border bg-white px-3.5 py-2.5 text-sm font-medium text-primary outline-none focus:border-accent"
+                    value={selectedPackageId}
+                    onChange={(e) => setSelectedPackageId(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-600 focus:outline-none"
                   >
-                    {tour.packages.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({moneyDisplay(p.price_per_person)}/pax)
+                    {tour.packages.map((pkg) => (
+                      <option key={pkg.id} value={pkg.id}>
+                        {pkg.name} ({formatMoney(pkg.price_per_person, tour.currency)})
                       </option>
                     ))}
                   </select>
                 </div>
               )}
 
-              {/* Guest Counter (Adults & Children) */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-border bg-white/80 p-3">
-                  <span className="block text-[11px] font-bold uppercase text-muted">Adults (12+)</span>
-                  <div className="mt-1.5 flex items-center justify-between">
+              {/* Travelers Counter */}
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                  Travelers
+                </label>
+                <div className="flex items-center justify-between rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2">
+                  <span className="text-sm text-stone-700">Adults / Guests</span>
+                  <div className="flex items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => setAdults((a) => Math.max(1, a - 1))}
-                      aria-label="Decrease adults"
-                      className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 font-bold text-primary hover:bg-primary hover:text-white"
+                      onClick={() => setTravelers((t) => Math.max(1, t - 1))}
+                      className="h-7 w-7 rounded-lg bg-white border border-stone-300 font-bold text-stone-700 hover:bg-stone-100"
                     >
-                      −
+                      -
                     </button>
-                    <span className="font-bold text-primary">{adults}</span>
+                    <span className="w-6 text-center text-sm font-bold text-stone-900">
+                      {travelers}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => setAdults((a) => Math.min(20, a + 1))}
-                      aria-label="Increase adults"
-                      className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 font-bold text-primary hover:bg-primary hover:text-white"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-border bg-white/80 p-3">
-                  <span className="block text-[11px] font-bold uppercase text-muted">Children (50%)</span>
-                  <div className="mt-1.5 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setChildren((c) => Math.max(0, c - 1))}
-                      aria-label="Decrease children"
-                      className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 font-bold text-primary hover:bg-primary hover:text-white"
-                    >
-                      −
-                    </button>
-                    <span className="font-bold text-primary">{children}</span>
-                    <button
-                      type="button"
-                      onClick={() => setChildren((c) => Math.min(10, c + 1))}
-                      aria-label="Increase children"
-                      className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 font-bold text-primary hover:bg-primary hover:text-white"
+                      onClick={() =>
+                        setTravelers((t) =>
+                          Math.min(
+                            activeDeparture?.seats_available ||
+                              tour.maxGroupSize ||
+                              20,
+                            t + 1
+                          )
+                        )
+                      }
+                      className="h-7 w-7 rounded-lg bg-white border border-stone-300 font-bold text-stone-700 hover:bg-stone-100"
                     >
                       +
                     </button>
@@ -784,139 +859,213 @@ export default function TourDetailClient({
                 </div>
               </div>
 
-              {/* Coupon Code Validator */}
-              <form onSubmit={applyCoupon} className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="Promo / coupon code"
-                  value={couponInput}
-                  onChange={(e) => setCouponInput(e.target.value)}
-                  className="w-full rounded-xl border border-border bg-white px-3 py-2 text-xs font-medium uppercase outline-none focus:border-accent"
-                />
-                <button
-                  type="submit"
-                  disabled={couponBusy || !couponInput.trim()}
-                  className="rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                >
-                  {couponBusy ? "…" : "Apply"}
-                </button>
-              </form>
-              {couponMsg.text && (
-                <p className={`text-xs ${couponMsg.type === "error" ? "text-rose-700" : "text-emerald-800 font-semibold"}`}>
-                  {couponMsg.text}
+              {/* Optional Add-ons */}
+              {addons.length > 0 && (
+                <div>
+                  <p className="text-xs font-semibold text-stone-700 mb-1.5">
+                    Optional Add-ons
+                  </p>
+                  <div className="space-y-2">
+                    {addons.map((addon) => (
+                      <label
+                        key={addon.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-stone-200 p-2.5 text-xs cursor-pointer hover:bg-stone-50"
+                      >
+                        <span className="flex items-center gap-2 text-stone-800">
+                          <input
+                            type="checkbox"
+                            checked={selectedAddonIds.includes(addon.id)}
+                            onChange={() => toggleAddon(addon.id)}
+                            className="rounded text-emerald-600 focus:ring-emerald-500"
+                          />
+                          {addon.name}
+                        </span>
+                        <span className="font-semibold text-stone-700">
+                          +{formatMoney(addon.price, tour.currency)}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Live Price Summary */}
+              <div className="rounded-2xl bg-stone-50 p-4 space-y-1.5 text-sm">
+                <div className="flex justify-between text-stone-600">
+                  <span>
+                    {formatMoney(pricingBreakdown.unitPrice, tour.currency)} ×{" "}
+                    {travelers}
+                  </span>
+                  <span>
+                    {formatMoney(pricingBreakdown.baseSubtotal, tour.currency)}
+                  </span>
+                </div>
+                {pricingBreakdown.addonsTotal > 0 && (
+                  <div className="flex justify-between text-stone-600">
+                    <span>Add-ons</span>
+                    <span>
+                      {formatMoney(pricingBreakdown.addonsTotal, tour.currency)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between border-t border-stone-200 pt-2 font-bold text-stone-900">
+                  <span>Total Estimate</span>
+                  <span className="text-emerald-700">
+                    {formatMoney(pricingBreakdown.grandTotal, tour.currency)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Expandable Traveler Details */}
+              {showCheckoutForm && (
+                <div className="space-y-3 border-t border-stone-200 pt-4">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Full Name *"
+                    value={guestName}
+                    onChange={(e) => setGuestName(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm"
+                  />
+                  <input
+                    type="email"
+                    required
+                    placeholder="Email Address *"
+                    value={guestEmail}
+                    onChange={(e) => setGuestEmail(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm"
+                  />
+                  <input
+                    type="tel"
+                    required
+                    placeholder="Phone / WhatsApp (+880...) *"
+                    value={guestPhone}
+                    onChange={(e) => setGuestPhone(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm"
+                  />
+                  <textarea
+                    rows={2}
+                    placeholder="Preferred date or dietary/pickup notes (optional)"
+                    value={specialRequests}
+                    onChange={(e) => setSpecialRequests(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+                  />
+                </div>
+              )}
+
+              {bookingError && (
+                <p className="text-xs font-medium text-rose-600">
+                  {bookingError}
                 </p>
               )}
 
-              {/* Itemized Price Breakdown */}
-              {tour.price != null && (
-                <div className="space-y-1.5 rounded-2xl bg-primary/5 p-4 text-xs">
-                  <div className="flex justify-between text-foreground/80">
-                    <span>
-                      Base ({adults} adult{adults > 1 ? "s" : ""}
-                      {children > 0 ? `, ${children} child` : ""})
-                    </span>
-                    <span>{moneyDisplay(subtotalBase)}</span>
-                  </div>
-                  {groupSavings > 0 && (
-                    <div className="flex justify-between font-semibold text-emerald-800">
-                      <span>Group Tier Savings ({Math.round(groupDiscountRate * 100)}%)</span>
-                      <span>−{moneyDisplay(groupSavings)}</span>
-                    </div>
-                  )}
-                  {couponSavings > 0 && (
-                    <div className="flex justify-between font-semibold text-emerald-800">
-                      <span>Promo Discount</span>
-                      <span>−{moneyDisplay(couponSavings)}</span>
-                    </div>
-                  )}
-                  <div className="flex items-baseline justify-between border-t border-border pt-2 text-sm font-bold text-primary">
-                    <span>Estimated Total</span>
-                    <span className="font-display text-xl">{moneyDisplay(finalTotal)}</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Primary CTA */}
-              {departures.length > 0 ? (
-                <Link
-                  href={bookingHref}
-                  rel="nofollow"
-                  className="btn-gold block w-full rounded-full px-6 py-3.5 text-center text-sm font-bold shadow-lg transition hover:scale-[1.01]"
-                >
-                  Reserve Now — No Payment Required Today
-                </Link>
-              ) : (
-                <Link
-                  href="/contact"
-                  className="btn-gold block w-full rounded-full px-6 py-3.5 text-center text-sm font-bold shadow-lg"
-                >
-                  Request Custom Departure Date
-                </Link>
-              )}
-
-              {/* Secondary WhatsApp & Copy Link Controls */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <a
-                  href={whatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-1.5 rounded-full border border-emerald-700/30 bg-emerald-950/5 px-3 py-2 text-xs font-semibold text-primary transition hover:bg-emerald-950/10"
-                >
-                  <span>💬</span> WhatsApp Inquiry
-                </a>
+              {!showCheckoutForm ? (
                 <button
                   type="button"
-                  onClick={copyShareLink}
-                  className="flex items-center justify-center gap-1.5 rounded-full border border-border bg-white/80 px-3 py-2 text-xs font-semibold text-primary transition hover:bg-white"
+                  onClick={() => setShowCheckoutForm(true)}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700"
                 >
-                  <span>🔗</span> {copied ? "Link Copied!" : "Copy Link"}
+                  <span>Reserve Your Spot</span>
+                  <ArrowRight className="h-4 w-4" />
                 </button>
-              </div>
-            </div>
-          </div>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Holding Seats...</span>
+                    </>
+                  ) : (
+                    <span>Confirm Reservation</span>
+                  )}
+                </button>
+              )}
+
+              {whatsappHref && (
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-stone-300 bg-white py-3 text-xs font-semibold text-stone-800 transition hover:bg-stone-50"
+                >
+                  <MessageCircle className="h-4 w-4 text-emerald-600" />
+                  <span>Ask a Local Expert on WhatsApp</span>
+                </a>
+              )}
+            </form>
+          )}
         </aside>
       </div>
 
-      {/* 12. More Tours (Related Tours 3D Card Grid) */}
+      {/* SECTION 10: More Tours Small Cards */}
       {relatedTours.length > 0 && (
-        <section aria-label="More Bangladesh tours" className="mt-16 border-t border-border/80 pt-12">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+        <section className="mt-16 border-t border-stone-200 pt-12">
+          <div className="flex items-center justify-between mb-6">
             <div>
-              <span className="text-xs font-bold uppercase tracking-widest text-accent">Continue Exploring</span>
-              <h2 className="mt-1 font-display text-2xl font-semibold text-primary sm:text-3xl">
-                More Curated Tours in Bangladesh
+              <h2 className="text-2xl font-bold text-stone-900">
+                Explore More Bangladesh Tours
               </h2>
+              <p className="text-sm text-stone-500 mt-1">
+                Curated journeys across heritage sites, rivers, and tea hills.
+              </p>
             </div>
-            <Link href="/tours" className="text-sm font-semibold text-accent underline">
-              View all tours →
+            <Link
+              href="/tours"
+              className="text-sm font-semibold text-emerald-700 hover:underline"
+            >
+              View All Tours →
             </Link>
           </div>
-          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {relatedTours.map((rt) => (
-              <RelatedTourCard key={rt.slug} tour={rt} currency={currency} rate={BDT_PER_USD} />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {relatedTours.map((item) => (
+              <Link
+                key={item.id || item.slug}
+                href={`/tours/${item.slug}`}
+                className="group overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
+              >
+                <div className="relative h-44 w-full overflow-hidden bg-stone-200">
+                  <img
+                    src={
+                      item.cover_image_url ||
+                      item.image ||
+                      "/images/placeholder-bangladesh.jpg"
+                    }
+                    alt={item.title}
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                  <span className="absolute top-3 left-3 rounded-full bg-stone-950/65 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
+                    {item.duration_days || item.days}{" "}
+                    {(item.duration_days || item.days) === 1 ? "Day" : "Days"}
+                  </span>
+                </div>
+
+                <div className="p-4">
+                  <p className="text-xs font-medium text-emerald-700">
+                    {item.destination_name || item.destination || "Bangladesh"}
+                  </p>
+                  <h3 className="mt-1 line-clamp-2 text-sm font-bold text-stone-900 group-hover:text-emerald-700">
+                    {item.title}
+                  </h3>
+                  <div className="mt-3 flex items-center justify-between border-t border-stone-100 pt-3">
+                    <span className="text-xs text-stone-500">From</span>
+                    <span className="text-sm font-extrabold text-stone-900">
+                      {formatMoney(
+                        item.base_price || item.basePrice,
+                        item.currency || "BDT"
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </Link>
             ))}
           </div>
         </section>
       )}
-
-      {/* Mobile Sticky Bottom Glass Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/30 glass-panel px-4 py-3 lg:hidden">
-        <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
-          <div>
-            <span className="block text-[10px] font-bold uppercase text-muted">Starting from</span>
-            <span className="font-display text-lg font-bold text-primary">
-              {tour.price != null ? moneyDisplay(unitBasePrice) : "Custom"}
-            </span>
-            <span className="text-xs text-muted"> / person</span>
-          </div>
-          <a
-            href="#booking-console"
-            className="btn-gold rounded-full px-5 py-2.5 text-xs font-bold shadow"
-          >
-            Check Dates
-          </a>
-        </div>
-      </div>
     </div>
   );
 }

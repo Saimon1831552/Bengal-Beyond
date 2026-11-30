@@ -236,3 +236,51 @@ export async function getPost(slug) {
   const r = await api(`/blog/${encodeURIComponent(slug)}`, 60);
   return r ? mapPost(r) : null;
 }
+
+// inside frontend/src/services/content.js -> normalizeTour(payload)
+export function normalizeTour(payload) {
+  // Supports both flat tour object or { tour, gallery, highlights, ... } envelope
+  const raw = payload?.tour ? payload.tour : payload;
+  if (!raw) return null;
+
+  return {
+    ...raw,
+    id: raw.id,
+    slug: raw.slug,
+    title: raw.title,
+    summary: raw.summary,
+    description: raw.description,
+    days: Number(raw.duration_days || raw.days || 1),
+    tourType: raw.tour_type || "private_or_group",
+    difficultyLevel: raw.difficulty_level || "easy",
+    minGroupSize: Number(raw.min_group_size || 1),
+    maxGroupSize: Number(raw.max_group_size || 15),
+    meetingPoint: raw.meeting_point || "",
+    dropOffPoint: raw.drop_off_point || "",
+    languages: raw.languages || "English, Bengali",
+    bestSeason: raw.best_season || "October – March",
+    basePrice: Number(raw.base_price || 0),
+    currency: raw.currency || "BDT",
+    image: raw.cover_image_url || raw.image || "",
+    imageAlt: raw.cover_image_alt || raw.title,
+    destination: raw.destination_name || raw.destination || "",
+    destinations: raw.destination_slug ? [raw.destination_slug] : raw.destinations || [],
+    cancellationPolicy: raw.cancellation_policy || "",
+    tripNotes: raw.trip_notes || "",
+    metaTitle: raw.meta_title || "",
+    metaDescription: raw.meta_description || "",
+    focusKeywords: raw.focus_keywords || [],
+
+    // Relational collections from GET /api/tours/:slug
+    gallery: payload?.gallery || raw.gallery || [],
+    highlights: payload?.highlights || raw.highlights || [],
+    inclusions: payload?.inclusions || raw.inclusions || [],
+    exclusions: payload?.exclusions || raw.exclusions || [],
+    itineraries: payload?.itinerary || raw.itineraries || [],
+    packages: payload?.pricing?.packages || raw.packages || [],
+    seasonalOffers: payload?.pricing?.seasonal_offers || raw.seasonal_offers || [],
+    addons: payload?.pricing?.addons || raw.addons || [],
+    whyBookWithUs: payload?.why_book_with_us || raw.why_book_with_us || [],
+    faqs: payload?.faqs || raw.faqs || [],
+  };
+}

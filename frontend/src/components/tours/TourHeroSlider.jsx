@@ -1,243 +1,355 @@
 "use client";
+
 import { useState, useEffect, useCallback } from "react";
-import Link from "next/link";
-import Image from "@/components/ui/RemoteImage";
-import WishlistButton from "@/components/tours/WishlistButton";
+import {
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Clock,
+  Star,
+  Share2,
+  Heart,
+  Expand,
+  X,
+  Pause,
+  Play,
+  Sparkles,
+} from "lucide-react";
 
-export default function TourHeroSlider({
-  tour,
-  images = [],
-  rating = { total: 0, averageRating: 0 },
-}) {
-  const slides = images.length
-    ? images
-    : tour.image
-      ? [{ url: tour.image, alt: tour.imageAlt || tour.title }]
-      : [];
+export default function TourHeroSlider({ tour, images = [], rating = {} }) {
+  const slides =
+    images.length > 0
+      ? images
+      : [
+          {
+            url: "/images/placeholder-bangladesh.jpg",
+            alt: tour?.title || "Bengal Beyond Tour",
+          },
+        ];
 
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [tilt, setTilt] = useState({ rotateX: 0, rotateY: 0 });
 
-  const count = slides.length;
-  const next = useCallback(() => {
-    if (count > 1) setIndex((prev) => (prev + 1) % count);
-  }, [count]);
+  const totalSlides = slides.length;
 
-  const prev = useCallback(() => {
-    if (count > 1) setIndex((prev) => (prev - 1 + count) % count);
-  }, [count]);
+  const goNext = useCallback(() => {
+    setCurrentIndex((prev) => (prev + 1) % totalSlides);
+  }, [totalSlides]);
 
+  const goPrev = useCallback(() => {
+    setCurrentIndex((prev) => (prev - 1 + totalSlides) % totalSlides);
+  }, [totalSlides]);
+
+  // 3.5-second auto-slide timer
   useEffect(() => {
-    if (count <= 1 || paused || lightboxOpen) return;
-    const timer = setInterval(next, 3500);
+    if (totalSlides <= 1 || isPaused || lightboxOpen) return;
+    const timer = setInterval(goNext, 3500);
     return () => clearInterval(timer);
-  }, [count, paused, lightboxOpen, next]);
+  }, [totalSlides, isPaused, lightboxOpen, goNext]);
 
+  // Keyboard navigation
   useEffect(() => {
-    if (!lightboxOpen) return;
-    const onKey = (e) => {
+    const onKeyDown = (e) => {
+      if (e.key === "ArrowRight") goNext();
+      if (e.key === "ArrowLeft") goPrev();
       if (e.key === "Escape") setLightboxOpen(false);
-      if (e.key === "ArrowRight") next();
-      if (e.key === "ArrowLeft") prev();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [lightboxOpen, next, prev]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [goNext, goPrev]);
 
-  const primaryDestSlug = tour.destinations?.[0];
+  // Subtle 3D mouse perspective tilt
+  const handleMouseMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width - 0.5;
+    const y = (e.clientY - rect.top) / rect.height - 0.5;
+    setTilt({
+      rotateX: Number((-y * 4).toFixed(2)),
+      rotateY: Number((x * 5).toFixed(2)),
+    });
+  };
+
+  const handleMouseLeave = () => {
+    setIsPaused(false);
+    setTilt({ rotateX: 0, rotateY: 0 });
+  };
+
+  const handleShare = async () => {
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: tour.title,
+          text: tour.summary,
+          url: window.location.href,
+        });
+      } else {
+        await navigator.clipboard.writeText(window.location.href);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2200);
+      }
+    } catch {
+      // User canceled share sheet
+    }
+  };
 
   return (
-    <section
-      aria-label="Tour photo gallery"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      className="relative overflow-hidden rounded-3xl bg-slate-950 shadow-2xl"
-    >
-      {/* Main 16:9 / Cinematic Frame (Fixed aspect prevents CLS) */}
-      <div className="relative aspect-[16/10] w-full sm:aspect-[16/8] lg:aspect-[21/9] min-h-[420px]">
-        {slides.length > 0 ? (
-          slides.map((slide, i) => {
-            const active = i === index;
+    <>
+      <section
+        aria-label="Tour Gallery"
+        className="relative mb-8 select-none"
+        style={{ perspective: "1400px" }}
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+      >
+        {/* Main 3D Stage */}
+        <div
+          className="relative h-[420px] sm:h-[500px] lg:h-[560px] w-full overflow-hidden rounded-3xl bg-stone-900 shadow-2xl transition-transform duration-300 ease-out"
+          style={{
+            transform: `rotateX(${tilt.rotateX}deg) rotateY(${tilt.rotateY}deg)`,
+            transformStyle: "preserve-3d",
+          }}
+        >
+          {slides.map((slide, idx) => {
+            const isActive = idx === currentIndex;
+            const isPrev =
+              idx === (currentIndex - 1 + totalSlides) % totalSlides;
+
             return (
               <div
-                key={`${slide.url}-${i}`}
-                aria-hidden={!active}
-                className={`absolute inset-0 transition-opacity duration-700 ease-out ${
-                  active ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
+                key={`${slide.url}-${idx}`}
+                aria-hidden={!isActive}
+                className={`absolute inset-0 transition-all duration-700 ease-out ${
+                  isActive
+                    ? "z-10 opacity-100 scale-100 translate-x-0"
+                    : isPrev
+                    ? "z-0 opacity-0 scale-105 -translate-x-8"
+                    : "z-0 opacity-0 scale-105 translate-x-8"
                 }`}
               >
-                <Image
+                <img
                   src={slide.url}
-                  alt={slide.alt || tour.imageAlt || tour.title}
-                  fill
-                  priority={i === 0}
-                  sizes="(max-width: 1280px) 100vw, 1280px"
-                  className={`object-cover ${active ? "animate-ken-burns" : ""}`}
+                  alt={slide.alt || tour.title}
+                  className={`h-full w-full object-cover transition-transform duration-[4500ms] ease-linear ${
+                    isActive && !isPaused ? "scale-105" : "scale-100"
+                  }`}
                 />
+                {/* Multi-layered cinematic gradient */}
+                <div className="absolute inset-0 bg-gradient-to-t from-stone-950/90 via-stone-950/30 to-stone-950/20" />
               </div>
             );
-          })
-        ) : (
-          <div className="flex h-full items-center justify-center bg-gradient-to-br from-emerald-950 via-slate-900 to-amber-950 text-white/60">
-            <span>{tour.title}</span>
-          </div>
-        )}
+          })}
 
-        {/* Editorial Contrast Scrim */}
-        <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-slate-950/95 via-slate-950/40 to-slate-950/20" />
-
-        {/* Top-Right Gallery Controls */}
-        {count > 0 && (
-          <div className="absolute right-4 top-4 z-30 flex items-center gap-2">
-            {count > 1 && (
-              <span className="glass-dark rounded-full px-3 py-1.5 text-xs font-medium text-white/90">
-                {index + 1} / {count}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => setLightboxOpen(true)}
-              className="glass-dark rounded-full px-3.5 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-white/20"
-            >
-              View Gallery ({count})
-            </button>
-          </div>
-        )}
-
-        {/* Prev / Next Arrows */}
-        {count > 1 && (
-          <>
-            <button
-              type="button"
-              onClick={prev}
-              aria-label="Previous photo"
-              className="glass-dark absolute left-4 top-1/2 z-30 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-white transition hover:scale-105 hover:bg-white/20"
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              onClick={next}
-              aria-label="Next photo"
-              className="glass-dark absolute right-4 top-1/2 z-30 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-white transition hover:scale-105 hover:bg-white/20"
-            >
-              ›
-            </button>
-          </>
-        )}
-
-        {/* Bottom Frosted-Glass Overlay Bar */}
-        <div className="absolute inset-x-0 bottom-0 z-30 p-4 sm:p-6 lg:p-8">
-          <div className="glass-dark rounded-2xl p-5 sm:p-6">
-            {/* Breadcrumb Trail */}
-            <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-white/75">
-              <Link href="/" className="hover:text-amber-300">Home</Link>
-              <span>/</span>
-              <Link href="/tours" className="hover:text-amber-300">Tours</Link>
+          {/* Top Bar: Destination Pill + Glass Action Buttons */}
+          <div className="absolute top-5 left-5 right-5 z-20 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
               {tour.destination && (
-                <>
-                  <span>/</span>
-                  {primaryDestSlug ? (
-                    <Link href={`/destinations/${primaryDestSlug}`} className="hover:text-amber-300">
-                      {tour.destination}
-                    </Link>
-                  ) : (
-                    <span>{tour.destination}</span>
-                  )}
-                </>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-white backdrop-blur-md shadow-sm">
+                  <MapPin className="h-3.5 w-3.5 text-emerald-300" />
+                  {tour.destination}, Bangladesh
+                </span>
               )}
-              <span>/</span>
-              <span className="truncate text-amber-200/90">{tour.title}</span>
-            </nav>
-
-            <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
-              <div className="max-w-3xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  {(tour.categories?.length ? tour.categories : [tour.category || "Guided Expedition"]).map((cat) => (
-                    <span
-                      key={cat}
-                      className="rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-0.5 text-xs font-semibold tracking-wide text-amber-200"
-                    >
-                      {cat}
-                    </span>
-                  ))}
-                  {tour.destination && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-0.5 text-xs text-white/90">
-                      <span aria-hidden="true">📍</span> {tour.destination}, Bangladesh
-                    </span>
-                  )}
-                  {rating.total > 0 && (
-                    <a
-                      href="#reviews"
-                      className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-0.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/30"
-                    >
-                      <span aria-hidden="true">★</span> {rating.averageRating} ({rating.total} reviews)
-                    </a>
-                  )}
-                </div>
-
-                <h1 className="mt-3 font-display text-2xl font-semibold leading-tight text-white sm:text-4xl lg:text-5xl">
-                  {tour.title}
-                </h1>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <WishlistButton tourId={tour.id} slug={tour.slug} />
-              </div>
+              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-950/55 px-3.5 py-1.5 text-xs font-medium text-emerald-200 backdrop-blur-md">
+                <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
+                Verified Local Experience
+              </span>
             </div>
 
-            {/* Thumbnail Strip */}
-            {count > 1 && (
-              <div className="mt-4 flex gap-2 overflow-x-auto pt-1">
-                {slides.map((slide, i) => (
+            <div className="flex items-center gap-2">
+              {totalSlides > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setIsPaused((p) => !p)}
+                  aria-label={isPaused ? "Play slideshow" : "Pause slideshow"}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white backdrop-blur-md transition hover:bg-white/25"
+                >
+                  {isPaused ? (
+                    <Play className="h-4 w-4" />
+                  ) : (
+                    <Pause className="h-4 w-4" />
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setSaved((s) => !s)}
+                aria-label="Save tour"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white backdrop-blur-md transition hover:bg-white/25"
+              >
+                <Heart
+                  className={`h-4 w-4 transition ${
+                    saved ? "fill-rose-500 text-rose-500" : "text-white"
+                  }`}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShare}
+                aria-label="Share tour"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3.5 h-10 text-xs font-medium text-white backdrop-blur-md transition hover:bg-white/25"
+              >
+                <Share2 className="h-4 w-4" />
+                <span className="hidden sm:inline">
+                  {copied ? "Link Copied!" : "Share"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-stone-950/50 px-3.5 h-10 text-xs font-medium text-white backdrop-blur-md transition hover:bg-stone-950/75"
+              >
+                <Expand className="h-4 w-4" />
+                <span>
+                  {currentIndex + 1}/{totalSlides}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Left / Right 3D Glass Arrows */}
+          {totalSlides > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={goPrev}
+                aria-label="Previous slide"
+                className="absolute left-4 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white backdrop-blur-md transition hover:scale-105 hover:bg-white/30"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={goNext}
+                aria-label="Next slide"
+                className="absolute right-4 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white backdrop-blur-md transition hover:scale-105 hover:bg-white/30"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </>
+          )}
+
+          {/* Bottom Glassmorphic Title + Rating Overlay */}
+          <div className="absolute bottom-5 left-5 right-5 z-20 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div className="max-w-3xl rounded-2xl border border-white/20 bg-stone-950/45 p-5 backdrop-blur-md shadow-xl">
+              <div className="mb-2 flex flex-wrap items-center gap-3 text-xs text-stone-200">
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
+                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                  {rating?.total > 0
+                    ? `${Number(rating.averageRating).toFixed(1)} (${rating.total} reviews)`
+                    : "New Guided Experience"}
+                </span>
+                <span>•</span>
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5 text-emerald-300" />
+                  {tour.days} {tour.days === 1 ? "Day" : "Days"}
+                </span>
+                {slides[currentIndex]?.caption && (
+                  <>
+                    <span>•</span>
+                    <span className="text-stone-300 italic">
+                      {slides[currentIndex].caption}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-white">
+                {tour.title}
+              </h1>
+
+              {tour.summary && (
+                <p className="mt-2 line-clamp-2 text-sm sm:text-base text-stone-200/90">
+                  {tour.summary}
+                </p>
+              )}
+            </div>
+
+            {/* Progress Dots */}
+            {totalSlides > 1 && (
+              <div className="flex items-center gap-1.5 self-start lg:self-end rounded-full border border-white/15 bg-stone-950/50 px-3 py-2 backdrop-blur-md">
+                {slides.map((_, idx) => (
                   <button
-                    key={`thumb-${i}`}
+                    key={idx}
                     type="button"
-                    onClick={() => setIndex(i)}
-                    aria-label={`Show slide ${i + 1}`}
-                    className={`relative h-12 w-20 shrink-0 overflow-hidden rounded-xl border-2 transition ${
-                      i === index ? "border-amber-400 scale-105" : "border-white/20 opacity-65 hover:opacity-100"
+                    aria-label={`Go to image ${idx + 1}`}
+                    onClick={() => setCurrentIndex(idx)}
+                    className={`h-2 rounded-full transition-all duration-300 ${
+                      idx === currentIndex
+                        ? "w-7 bg-emerald-400"
+                        : "w-2 bg-white/45 hover:bg-white/75"
                     }`}
-                  >
-                    <Image src={slide.url} alt="" fill sizes="80px" className="object-cover" />
-                  </button>
+                  />
                 ))}
               </div>
             )}
           </div>
         </div>
-      </div>
 
-      {/* Full-Screen Lightbox Modal */}
-      {lightboxOpen && slides[index] && (
+        {/* Thumbnail Filmstrip */}
+        {totalSlides > 1 && (
+          <div className="mt-3 flex gap-2.5 overflow-x-auto pb-1">
+            {slides.map((slide, idx) => (
+              <button
+                key={`thumb-${idx}`}
+                type="button"
+                onClick={() => setCurrentIndex(idx)}
+                className={`relative h-16 w-24 sm:h-20 sm:w-32 shrink-0 overflow-hidden rounded-xl border-2 transition-all ${
+                  idx === currentIndex
+                    ? "border-emerald-600 ring-2 ring-emerald-500/30 scale-[1.02]"
+                    : "border-transparent opacity-70 hover:opacity-100"
+                }`}
+              >
+                <img
+                  src={slide.url}
+                  alt={slide.alt || `Slide ${idx + 1}`}
+                  className="h-full w-full object-cover"
+                />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Lightbox Modal */}
+      {lightboxOpen && (
         <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Expanded tour photo gallery"
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/95 p-4 backdrop-blur-xl"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/95 p-4 backdrop-blur-lg"
+          onClick={() => setLightboxOpen(false)}
         >
           <button
             type="button"
             onClick={() => setLightboxOpen(false)}
-            className="absolute right-5 top-5 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20"
+            aria-label="Close gallery"
+            className="absolute top-5 right-5 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
           >
-            Close ✕
+            <X className="h-6 w-6" />
           </button>
-          <div className="relative h-[72vh] w-full max-w-5xl overflow-hidden rounded-2xl">
-            <Image
-              src={slides[index].url}
-              alt={slides[index].alt || tour.title}
-              fill
-              sizes="100vw"
-              className="object-contain"
+
+          <div
+            className="relative max-h-[85vh] max-w-5xl overflow-hidden rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={slides[currentIndex].url}
+              alt={slides[currentIndex].alt || tour.title}
+              className="max-h-[80vh] w-auto object-contain"
             />
+            <div className="mt-3 flex items-center justify-between text-sm text-stone-300">
+              <span>{slides[currentIndex].alt || tour.title}</span>
+              <span>
+                {currentIndex + 1} / {totalSlides}
+              </span>
+            </div>
           </div>
-          <p className="mt-3 text-sm text-white/80">
-            {slides[index].alt || tour.title} ({index + 1} of {count})
-          </p>
         </div>
       )}
-    </section>
+    </>
   );
 }

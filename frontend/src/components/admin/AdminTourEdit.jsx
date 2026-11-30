@@ -13,6 +13,7 @@ import useFetch from "@/hooks/useFetch";
 import api from "@/lib/axios";
 import { titleCase } from "@/lib/format";
 import { errMsg } from "@/lib/errors";
+import AdminTourRichSections from "@/components/admin/AdminTourRichSections";
 
 const STATUSES = ["draft", "published", "unpublished", "archived"];
 const BLANK_ADDON = {
@@ -218,6 +219,15 @@ export default function AdminTourEdit({ id }) {
         : <p className="text-sm text-muted">You don&apos;t have permission to manage departures.</p>}
 
       {can("tours.manage") && <TourAddonsPanel tourId={t.id} />}
+
+      {can("tours.manage") && (
+        <AdminTourRichSections
+          key={`rich-${t.updated_at}`}
+          tourId={t.id}
+          initialTour={t}
+          onSaved={reload}
+        />
+      )}
 
       <div className="border-t border-border pt-6">
         <button onClick={remove} disabled={!!busy} className="text-sm font-semibold text-terracotta underline">Delete this tour</button>

@@ -111,5 +111,6 @@ const router = express.Router();
 
   router.use("/highlights", require("../modules/public/highlights.routes"));
 
+  router.use("/admin/tours", authenticate, authorize("tours.manage"), require("./admin-tour-details.routes"));
 
 module.exports = router;
