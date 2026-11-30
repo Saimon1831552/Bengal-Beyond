@@ -38,6 +38,17 @@ async function list(filters, { limit, offset }) {
   return { rows, total: Number(count.total) };
 }
 
+function parseJsonList(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 async function findPublishedBySlug(slug) {
   const [rows] = await pool.execute(
     `SELECT t.id, t.slug, t.title, t.summary, t.description, t.destination,
@@ -57,7 +68,50 @@ async function findPublishedBySlug(slug) {
        WHERE t.slug = ? AND t.status = 'published' AND t.deleted_at IS NULL LIMIT 1`,
     [slug],
   );
-  return rows[0] || null;
+  const tour = rows[0] || null;
+  if (!tour) return null;
+
+  const [[itineraries], [packages], [addons], [seasonalPricing]] = await Promise.all([
+    pool.execute(
+      `SELECT id, day_number, title, description, meals, accommodation_note
+         FROM tour_itineraries
+        WHERE tour_id = ?
+        ORDER BY day_number ASC, id ASC`,
+      [tour.id]
+    ),
+    pool.execute(
+      `SELECT id, name, slug, description, price_per_person, min_travelers, max_travelers, inclusions_json
+         FROM tour_packages
+        WHERE tour_id = ? AND status = 'active'
+        ORDER BY price_per_person ASC, id ASC`,
+      [tour.id]
+    ),
+    pool.execute(
+      `SELECT id, name, description, price, pricing_mode
+         FROM tour_addons
+        WHERE tour_id = ? AND is_active = 1
+        ORDER BY id ASC`,
+      [tour.id]
+    ),
+    pool.execute(
+      `SELECT id, name, start_date, end_date, adjustment_type, adjustment_value
+         FROM tour_seasonal_pricing
+        WHERE (tour_id = ? OR tour_id IS NULL) AND status = 'active' AND end_date >= CURDATE()
+        ORDER BY start_date ASC`,
+      [tour.id]
+    ),
+  ]);
+
+  return {
+    ...tour,
+    itineraries,
+    packages: packages.map((p) => ({
+      ...p,
+      inclusions: parseJsonList(p.inclusions_json),
+    })),
+    addons,
+    seasonal_pricing: seasonalPricing,
+  };
 }
 
 module.exports = { list, findPublishedBySlug };

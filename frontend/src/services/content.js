@@ -98,6 +98,12 @@ function mapDestination(r) {
 function mapTour(r, destinationSlugs = []) {
   const categories = r.categories ? String(r.categories).split(", ") : [];
   const tags = r.tags ? String(r.tags).split(", ") : [];
+  const resolvedDestinations = destinationSlugs.length
+    ? destinationSlugs
+    : r.destination_slug
+      ? [r.destination_slug]
+      : [];
+
   return {
     id: r.id,
     slug: r.slug,
@@ -107,14 +113,18 @@ function mapTour(r, destinationSlugs = []) {
     tags,
     destination: r.destination,
     days: r.duration_days,
-    destinations: destinationSlugs,
+    destinations: resolvedDestinations,
     summary: r.summary || "",
     description: r.description || null,
     cancellationPolicy: r.cancellation_policy || "",
-    image: r.cover_image_url || undefined,
+    image: resolveAssetUrl(r.cover_image_url),
     price: r.base_price != null ? Number(r.base_price) : undefined,
     currency: r.currency_code,
     updatedAt: r.updated_at,
+    itineraries: Array.isArray(r.itineraries) ? r.itineraries : [],
+    packages: Array.isArray(r.packages) ? r.packages : [],
+    addons: Array.isArray(r.addons) ? r.addons : [],
+    seasonalPricing: Array.isArray(r.seasonal_pricing) ? r.seasonal_pricing : [],
   };
 }
 

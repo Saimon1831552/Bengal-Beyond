@@ -3,6 +3,8 @@ import { useState } from "react";
 import Container from "@/components/ui/Container";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { Loading, ErrorBox, Empty } from "@/components/account/State";
+import RichContentEditor from "./RichContentEditor";
+import { sanitizeRichHtml } from "@/lib/sanitizeRichHtml";
 import useFetch from "@/hooks/useFetch";
 import api from "@/lib/axios";
 import { money } from "@/lib/format";
@@ -98,7 +100,6 @@ export default function AdminPackages() {
     <Container as="main" className="py-8">
       <h1 className="text-3xl text-primary">Tour packages &amp; tiers</h1>
       <p className="mt-1 text-sm text-muted">Define tiered pricing options (e.g., Standard Group, Deluxe Resort, Private VIP) for tours.</p>
-
       <form onSubmit={save} className="mt-6 grid gap-4 rounded-2xl border border-border bg-white p-6 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2 lg:col-span-4">
           <h2 className="text-lg text-primary">{editingId ? `Edit package #${editingId}` : "New tour package"}</h2>
@@ -134,7 +135,7 @@ export default function AdminPackages() {
           <input type="number" min={1} placeholder="No limit" value={form.max_travelers} onChange={(e) => setForm({ ...form, max_travelers: e.target.value })} className={inp} />
         </label>
 
-        <label className="text-xs font-semibold">
+        <label className="text-xs font-semibold sm:col-span-2">
           Status
           <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className={inp}>
             <option value="active">Active</option>
@@ -142,14 +143,23 @@ export default function AdminPackages() {
           </select>
         </label>
 
-        <label className="text-xs font-semibold sm:col-span-2">
-          Short description
-          <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inp} />
-        </label>
+        <div className="sm:col-span-2">
+          <span className="block text-xs font-semibold">Package description</span>
+          <div className="mt-1">
+            <RichContentEditor
+              id="package-description"
+              name="description"
+              rows={4}
+              value={form.description}
+              onChange={(val) => setForm({ ...form, description: val })}
+              placeholder="Describe tier perks, room category, or transport upgrades…"
+            />
+          </div>
+        </div>
 
         <label className="text-xs font-semibold sm:col-span-2">
           Inclusions (one per line)
-          <textarea rows={3} placeholder={"4-star beachfront hotel\nAC private transfer\nAll breakfasts"} value={form.inclusions} onChange={(e) => setForm({ ...form, inclusions: e.target.value })} className={inp} />
+          <textarea rows={6} placeholder={"4-star beachfront hotel\nAC private transfer\nAll breakfasts"} value={form.inclusions} onChange={(e) => setForm({ ...form, inclusions: e.target.value })} className={inp} />
         </label>
 
         {msg.text && (
@@ -196,7 +206,12 @@ export default function AdminPackages() {
                     <td className="px-5 py-3 font-medium text-primary">{p.tour_title}</td>
                     <td>
                       <span className="font-semibold text-primary">{p.name}</span>
-                      {p.description && <span className="block text-xs text-muted">{p.description}</span>}
+                      {p.description && (
+                        <div
+                          className="blog-prose mt-1 text-xs text-muted"
+                          dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(p.description) }}
+                        />
+                      )}
                     </td>
                     <td className="font-semibold">{money(p.price_per_person, "BDT")}</td>
                     <td>{p.min_travelers}{p.max_travelers ? `–${p.max_travelers}` : "+"} pax</td>

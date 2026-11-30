@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Field, { inputCls } from "@/components/ui/Field";
+import Field from "@/components/ui/Field";
+import RichContentEditor from "./RichContentEditor";
 import useFetch from "@/hooks/useFetch";
 import api from "@/lib/axios";
 import { errMsg } from "@/lib/errors";
@@ -61,8 +62,35 @@ export default function TourForm({ tour, onSaved }) {
         <img src={f.cover_image_url} alt="Cover preview" className="h-40 rounded-xl object-cover" />
       )}
       <Field label="Summary" as="textarea" rows={2} maxLength={500} value={f.summary} onChange={set("summary")} />
-      <Field label="Description" as="textarea" rows={8} maxLength={100000} value={f.description} onChange={set("description")} />
-      <Field label="Cancellation policy" as="textarea" rows={4} maxLength={20000} value={f.cancellation_policy} onChange={set("cancellation_policy")} />
+
+      <div>
+        <span className="block text-sm font-medium">Description</span>
+        <div className="mt-1">
+          <RichContentEditor
+            id="tour-description"
+            name="description"
+            rows={10}
+            value={f.description}
+            onChange={(val) => setF({ ...f, description: val })}
+            placeholder="Describe the tour experience… Select text to format with paragraphs, bold, highlights, lists, or headings."
+          />
+        </div>
+      </div>
+
+      <div>
+        <span className="block text-sm font-medium">Cancellation policy</span>
+        <div className="mt-1">
+          <RichContentEditor
+            id="tour-cancellation-policy"
+            name="cancellation_policy"
+            rows={5}
+            value={f.cancellation_policy}
+            onChange={(val) => setF({ ...f, cancellation_policy: val })}
+            placeholder="Outline refund windows and cancellation terms…"
+          />
+        </div>
+      </div>
+
       {msg.text && <p role={msg.type === "error" ? "alert" : "status"} className={`text-sm ${msg.type === "error" ? "text-terracotta" : "text-primary"}`}>{msg.text}</p>}
       <button disabled={busy} className="btn-gold rounded-full px-8 py-3 font-semibold disabled:opacity-60">{busy ? "Saving…" : tour ? "Save changes" : "Create tour (as draft)"}</button>
     </form>

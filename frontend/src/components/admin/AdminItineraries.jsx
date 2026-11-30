@@ -2,6 +2,8 @@
 import { useState } from "react";
 import Container from "@/components/ui/Container";
 import { Loading, ErrorBox, Empty } from "@/components/account/State";
+import RichContentEditor from "./RichContentEditor";
+import { sanitizeRichHtml } from "@/lib/sanitizeRichHtml";
 import useFetch from "@/hooks/useFetch";
 import api from "@/lib/axios";
 import { errMsg } from "@/lib/errors";
@@ -39,6 +41,10 @@ export default function AdminItineraries() {
 
   const save = async (e) => {
     e.preventDefault();
+    if (!form.description.trim()) {
+      setMsg({ type: "error", text: "Activities & schedule description is required." });
+      return;
+    }
     setBusy(true);
     setMsg({ type: "", text: "" });
     try {
@@ -124,10 +130,19 @@ export default function AdminItineraries() {
           <input placeholder="3-star beachside resort in Kolatoli" value={form.accommodation_note} onChange={(e) => setForm({ ...form, accommodation_note: e.target.value })} className={inp} />
         </label>
 
-        <label className="text-xs font-semibold sm:col-span-2 lg:col-span-4">
-          Activities &amp; schedule *
-          <textarea rows={3} required value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inp} />
-        </label>
+        <div className="sm:col-span-2 lg:col-span-4">
+          <span className="block text-xs font-semibold">Activities &amp; schedule *</span>
+          <div className="mt-1">
+            <RichContentEditor
+              id="itinerary-description"
+              name="description"
+              rows={5}
+              value={form.description}
+              onChange={(val) => setForm({ ...form, description: val })}
+              placeholder="Write the day's schedule… Select text to format with paragraphs, bold, highlights, lists, or headings."
+            />
+          </div>
+        </div>
 
         {msg.text && (
           <p className={`text-sm sm:col-span-2 lg:col-span-4 ${msg.type === "error" ? "text-terracotta" : "text-primary"}`}>
@@ -158,12 +173,15 @@ export default function AdminItineraries() {
           data.map((row) => (
             <article key={row.id} className="rounded-2xl border border-border bg-white p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+                <div className="max-w-3xl">
                   <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
                     {row.tour_title} · Day {row.day_number}
                   </span>
                   <h3 className="mt-2 text-lg font-semibold text-primary">{row.title}</h3>
-                  <p className="mt-1 whitespace-pre-line text-sm text-muted">{row.description}</p>
+                  <div
+                    className="blog-prose mt-1 text-sm text-muted"
+                    dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(row.description) }}
+                  />
                   <div className="mt-2 flex flex-wrap gap-4 text-xs text-muted">
                     {row.meals && <span><strong>Meals:</strong> {row.meals}</span>}
                     {row.accommodation_note && <span><strong>Stay:</strong> {row.accommodation_note}</span>}
