@@ -53,8 +53,10 @@ async function findPublishedBySlug(slug) {
   const [rows] = await pool.execute(
     `SELECT t.id, t.slug, t.title, t.summary, t.description, t.destination,
             d.slug AS destination_slug,
-            t.duration_days, t.base_price, t.currency_code, t.cover_image_url,
-            t.cancellation_policy, t.created_at, t.updated_at,
+            t.duration_days, t.base_price, t.currency_code,
+            t.cover_image_url, t.cover_image_alt,
+            t.cancellation_policy, t.meta_title, t.meta_description, t.focus_keywords,
+            t.created_at, t.updated_at,
             (SELECT GROUP_CONCAT(DISTINCT c.name ORDER BY c.name SEPARATOR ', ')
                 FROM tour_category_assignments ca
                 JOIN tour_categories c ON c.id = ca.category_id AND c.status = 'active'
@@ -74,23 +76,17 @@ async function findPublishedBySlug(slug) {
   const [[itineraries], [packages], [addons], [seasonalPricing]] = await Promise.all([
     pool.execute(
       `SELECT id, day_number, title, description, meals, accommodation_note
-         FROM tour_itineraries
-        WHERE tour_id = ?
-        ORDER BY day_number ASC, id ASC`,
+         FROM tour_itineraries WHERE tour_id = ? ORDER BY day_number ASC, id ASC`,
       [tour.id]
     ),
     pool.execute(
       `SELECT id, name, slug, description, price_per_person, min_travelers, max_travelers, inclusions_json
-         FROM tour_packages
-        WHERE tour_id = ? AND status = 'active'
-        ORDER BY price_per_person ASC, id ASC`,
+         FROM tour_packages WHERE tour_id = ? AND status = 'active' ORDER BY price_per_person ASC, id ASC`,
       [tour.id]
     ),
     pool.execute(
       `SELECT id, name, description, price, pricing_mode
-         FROM tour_addons
-        WHERE tour_id = ? AND is_active = 1
-        ORDER BY id ASC`,
+         FROM tour_addons WHERE tour_id = ? AND is_active = 1 ORDER BY id ASC`,
       [tour.id]
     ),
     pool.execute(
@@ -105,10 +101,7 @@ async function findPublishedBySlug(slug) {
   return {
     ...tour,
     itineraries,
-    packages: packages.map((p) => ({
-      ...p,
-      inclusions: parseJsonList(p.inclusions_json),
-    })),
+    packages: packages.map((p) => ({ ...p, inclusions: parseJsonList(p.inclusions_json) })),
     addons,
     seasonal_pricing: seasonalPricing,
   };

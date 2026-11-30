@@ -5,7 +5,7 @@ export const siteConfig = {
   description:
     "Premium guided tours and travel experiences in Bangladesh: Sundarbans mangrove cruises, Cox's Bazar beaches, Sylhet tea country, Sajek Valley and more.",
   // Set NEXT_PUBLIC_SITE_URL in .env.local / hosting dashboard (no trailing slash)
-  url: (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, ""),
+  url: (process.env.NEXT_PUBLIC_SITE_URL).replace(/\/$/, ""),
   locale: "en_US",
   language: "en",
   themeColor: "#123D32",
@@ -36,4 +36,21 @@ export const siteConfig = {
 };
 
 // Routes that must never be indexed
-export const privatePaths = ["/admin", "/dashboard", "/booking", "/sign-in", "/api"];
+export const privatePaths = [
+  "/admin",
+  "/dashboard",
+  "/account",
+  "/profile",
+  "/booking",
+  "/bookings",
+  "/payment",
+  "/payments",
+  "/payment-result",
+  "/wishlist",
+  "/sign-in",
+  "/sign-up",
+  "/register",
+  "/reset-password",
+  "/verify-email",
+  "/api",
+];

@@ -118,6 +118,12 @@ function mapTour(r, destinationSlugs = []) {
     description: r.description || null,
     cancellationPolicy: r.cancellation_policy || "",
     image: resolveAssetUrl(r.cover_image_url),
+    imageAlt: r.cover_image_alt || r.title,
+    metaTitle: r.meta_title || "",
+    metaDescription: r.meta_description || "",
+    focusKeywords: r.focus_keywords
+      ? String(r.focus_keywords).split(",").map((k) => k.trim()).filter(Boolean)
+      : [],
     price: r.base_price != null ? Number(r.base_price) : undefined,
     currency: r.currency_code,
     updatedAt: r.updated_at,

@@ -3,27 +3,37 @@ import { absoluteUrl } from "@/lib/seo";
 
 const clean = (obj) => JSON.parse(JSON.stringify(obj)); // drops undefined / empty
 
-export const organizationJsonLd = () => {
+export const organizationJsonLd = (info = {}) => {
   const { contact, social } = siteConfig;
+  const email = info.email || info.contact_email || info.support_email || contact.email || undefined;
+  const phone = info.phone || info.contact_phone || info.support_phone || contact.phone || undefined;
+  const street = info.address || contact.address.street || undefined;
+  const city = info.city || contact.address.city || undefined;
+  const country = info.country || contact.address.country || undefined;
   return clean({
     "@context": "https://schema.org",
     "@type": "TravelAgency",
     "@id": absoluteUrl("/#organization"),
-    name: siteConfig.name,
+    name: info.site_name || siteConfig.name,
     url: siteConfig.url,
     logo: absoluteUrl("/icons/logo.png"),
-    description: siteConfig.description,
-    email: contact.email || undefined,
-    telephone: contact.phone || undefined,
-    address: contact.address.city
+    description: info.tagline || siteConfig.description,
+    email,
+    telephone: phone,
+    address: city || street
       ? {
           "@type": "PostalAddress",
-          streetAddress: contact.address.street,
-          addressLocality: contact.address.city,
-          addressCountry: contact.address.country,
+          streetAddress: street,
+          addressLocality: city,
+          addressCountry: country,
         }
       : undefined,
-    sameAs: Object.values(social).filter(Boolean),
+    sameAs: [
+      info.facebook_url || social.facebook,
+      info.instagram_url || social.instagram,
+      info.youtube_url || social.youtube,
+      info.x_url || social.x,
+    ].filter(Boolean),
   });
 };
 
@@ -36,6 +46,14 @@ export const websiteJsonLd = () =>
     name: siteConfig.name,
     inLanguage: siteConfig.language,
     publisher: { "@id": absoluteUrl("/#organization") },
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: absoluteUrl("/tours?q={search_term_string}"),
+      },
+      "query-input": "required name=search_term_string",
+    },
   });
 
 export const breadcrumbJsonLd = (items) =>
@@ -67,21 +85,40 @@ export const destinationJsonLd = (d) =>
   });
 
 // Only emit `offers` when a real price exists, so we never publish placeholder data
+const stripHtml = (v) => String(v || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
 export const tourJsonLd = (t) =>
   clean({
     "@context": "https://schema.org",
     "@type": "TouristTrip",
-    name: t.title,
-    description: t.summary,
+    name: t.metaTitle || t.title,
+    description: stripHtml(t.metaDescription || t.summary),
     url: absoluteUrl(`/tours/${t.slug}`),
-    image: t.image ? absoluteUrl(t.image) : undefined,
+    image: t.image
+      ? {
+          "@type": "ImageObject",
+          url: absoluteUrl(t.image),
+          caption: t.imageAlt || t.title,
+        }
+      : undefined,
     touristType: t.categories?.length ? t.categories : t.category,
     duration: t.days ? `P${t.days}D` : undefined,
-    itinerary: t.destinations?.map((slug) => ({
-      "@type": "Place",
-      name: slug.replace(/-/g, " "),
-      url: absoluteUrl(`/destinations/${slug}`),
-    })),
+    itinerary: t.itineraries?.length
+      ? {
+          "@type": "ItemList",
+          numberOfItems: t.itineraries.length,
+          itemListElement: t.itineraries.map((day, idx) => ({
+            "@type": "ListItem",
+            position: day.day_number || idx + 1,
+            name: day.title,
+            description: stripHtml(day.description),
+          })),
+        }
+      : t.destinations?.map((slug) => ({
+          "@type": "Place",
+          name: slug.replace(/-/g, " "),
+          url: absoluteUrl(`/destinations/${slug}`),
+        })),
     provider: { "@id": absoluteUrl("/#organization") },
     offers:
       t.price != null
@@ -111,9 +148,10 @@ export const tourJsonLd = (t) =>
 export const articleJsonLd = (p) =>
   clean({
     "@context": "https://schema.org",
-    "@type": "Article",
+    "@type": "BlogPosting",
     headline: p.title,
     description: p.excerpt,
+    keywords: p.keywords?.length ? p.keywords : undefined,
     image: p.image ? absoluteUrl(p.image) : undefined,
     datePublished: p.publishedAt,
     dateModified: p.updatedAt || p.publishedAt,

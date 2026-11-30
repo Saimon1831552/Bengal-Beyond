@@ -11,6 +11,12 @@ import { formatPrice } from "@/lib/format";
 
 export const revalidate = 300;
 
+const plainText = (html) =>
+  String(html || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
 export async function generateStaticParams() {
   try {
     return (await getDestinations()).map((d) => ({ slug: d.slug }));
@@ -25,7 +31,7 @@ export async function generateMetadata({ params }) {
   if (!d) return {};
   return buildMetadata({
     title: `${d.name}, Bangladesh: Travel Guide & Tours`,
-    description: d.summary,
+    description: plainText(d.metaDescription || d.summary).slice(0, 160),
     path: `/destinations/${d.slug}`,
     image: d.image,
     keywords: [d.name, d.region, "Bangladesh travel", "Bangladesh tours", ...(d.interests || [])].filter(Boolean),

@@ -22,7 +22,6 @@ export const metadata = {
   description: siteConfig.description,
   applicationName: siteConfig.name,
   keywords: siteConfig.keywords,
-  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     siteName: siteConfig.name,
@@ -55,7 +54,8 @@ export default async function RootLayout({ children }) {
 
   return (
     <html lang={siteConfig.language} className={`${fraunces.variable} ${manrope.variable}`}>
-<body className="min-h-full flex flex-col">
+      <body className="min-h-full flex flex-col">
+        <JsonLd data={[organizationJsonLd(info), websiteJsonLd()]} />
         <SmoothScroll>
           <AuthProvider>
             <ToastProvider>
@@ -67,7 +67,6 @@ export default async function RootLayout({ children }) {
             </ToastProvider>
           </AuthProvider>
           <MicroFX />
-          <JsonLd data={[organizationJsonLd(), websiteJsonLd()]} />
         </SmoothScroll>
         <FloatingConcierge phone={info?.phone || siteConfig.contact.phone} />
       </body>

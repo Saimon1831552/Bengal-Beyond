@@ -11,6 +11,7 @@ export function buildMetadata({
   description = siteConfig.description,
   path = "/",
   image,
+  imageAlt,
   type = "website",
   noIndex = false,
   keywords,
@@ -20,7 +21,7 @@ export function buildMetadata({
   const url = absoluteUrl(path);
   const resolvedTitle = title || siteConfig.name;
   const images = image
-    ? [{ url: absoluteUrl(image), width: 1200, height: 630, alt: resolvedTitle }]
+    ? [{ url: absoluteUrl(image), width: 1200, height: 630, alt: imageAlt || resolvedTitle }]
     : undefined;
 
   return {

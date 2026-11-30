@@ -14,6 +14,12 @@ import { getTour, getTours, getTourReviews, getTourDepartures } from "@/services
 
 export const revalidate = 60;
 
+const plainText = (html) =>
+  String(html || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
 export async function generateStaticParams() {
   try {
     return (await getTours()).map((t) => ({ slug: t.slug }));
@@ -27,11 +33,18 @@ export async function generateMetadata({ params }) {
   const t = await getTour(slug);
   if (!t) return {};
   return buildMetadata({
-    title: `${t.title} (${t.days} ${t.days === 1 ? "day" : "days"})`,
-    description: t.summary,
+    title: t.metaTitle || `${t.title} (${t.days} ${t.days === 1 ? "day" : "days"})`,
+    description: plainText(t.metaDescription || t.summary).slice(0, 160),
     path: `/tours/${t.slug}`,
     image: t.image,
-    keywords: [t.title, t.destination, ...(t.categories || []), ...(t.tags || []), "Bangladesh tour"].filter(Boolean),
+    keywords: [
+      ...(t.focusKeywords || []),
+      t.title,
+      t.destination,
+      ...(t.categories || []),
+      ...(t.tags || []),
+      "Bangladesh tour",
+    ].filter(Boolean),
   });
 }
 
@@ -67,11 +80,23 @@ export default async function TourPage({ params }) {
             <span className="font-semibold text-primary">{t.days} {t.days === 1 ? "day" : "days"}</span>
             {t.destination && <span>{t.destination}</span>}
             {t.categories.map((category) => (
-              <span key={category} className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+              <Link
+                key={category}
+                href={`/tours?q=${encodeURIComponent(category)}`}
+                className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
+              >
                 {category}
-              </span>
+              </Link>
             ))}
-            {t.tags.map((tag) => <span key={tag}>#{tag}</span>)}
+            {t.tags.map((tag) => (
+              <Link
+                key={tag}
+                href={`/tours?q=${encodeURIComponent(tag)}`}
+                className="hover:text-primary hover:underline"
+              >
+                #{tag}
+              </Link>
+            ))}
             {total > 0 && (
               <a href="#reviews" className="flex items-center gap-2 text-primary">
                 <Stars value={averageRating} /> {averageRating} ({total})
