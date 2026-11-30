@@ -157,13 +157,24 @@ function resolveAssetUrl(url) {
 /* ---------- destinations ---------- */
 
 export async function getDestinations() {
-  const data = await api("/destinations?limit=100");
-  return (data?.items ?? []).map(mapDestination);
+  const data = await api("/destinations?limit=100", 60);
+  const rows = Array.isArray(data) ? data : (data?.items ?? []);
+  return rows.map((r) =>
+    mapDestination({
+      ...r,
+      featured_image_url: resolveAssetUrl(r.featured_image_url),
+    })
+  );
 }
 
 export async function getDestination(slug) {
-  const r = await api(`/destinations/${encodeURIComponent(slug)}`);
-  return r ? mapDestination(r) : null;
+  const r = await api(`/destinations/${encodeURIComponent(slug)}`, 60);
+  return r
+    ? mapDestination({
+        ...r,
+        featured_image_url: resolveAssetUrl(r.featured_image_url),
+      })
+    : null;
 }
 
 export async function getToursByDestination(slug) {
