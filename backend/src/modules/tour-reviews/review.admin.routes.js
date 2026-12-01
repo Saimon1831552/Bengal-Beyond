@@ -5,4 +5,5 @@ const router = express.Router();
 
 router.get("/", asyncHandler(controller.adminList));
 router.patch("/:id", asyncHandler(controller.moderate));
+router.delete("/:id", asyncHandler(controller.remove));
 module.exports = router;

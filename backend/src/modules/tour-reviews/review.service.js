@@ -40,10 +40,11 @@ async function submit({ tourId, bookingId, userId, rating, reviewText }) {
     return created;
   });
 }
-async function adminList({ status, page, limit, offset }) {
+async function adminList({ status, tourId, page, limit, offset }) {
   const params = [];
   const where = [];
   if (status) { where.push("r.status = ?"); params.push(status); }
+  if (tourId) { where.push("r.tour_id = ?"); params.push(tourId); }
   const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
   const [[count]] = await pool.execute(`SELECT COUNT(*) AS total FROM tour_reviews r ${clause}`, params);
   const [rows] = await pool.execute(
@@ -74,4 +75,9 @@ async function moderate(reviewId, changes, moderatorId) {
     return updated;
   });
 }
-module.exports = { listPublished, submit, adminList, moderate };
+async function remove(reviewId) {
+  const [result] = await pool.execute("DELETE FROM tour_reviews WHERE id = ?", [reviewId]);
+  if (!result.affectedRows) err("Review not found", 404);
+  return { deleted: true };
+}
+module.exports = { listPublished, submit, adminList, moderate, remove };

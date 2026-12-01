@@ -34,7 +34,10 @@ module.exports = {
     if (status && !["pending", "published", "rejected"].includes(status)) {
       const e = new Error("status must be pending, published or rejected"); e.statusCode = 400; throw e;
     }
-    const result = await service.adminList({ ...pagination(req.query), status });
+    const tourId = req.query.tour_id === undefined
+      ? undefined
+      : id(req.query.tour_id, "tour_id");
+    const result = await service.adminList({ ...pagination(req.query), status, tourId });
     return sendSuccess(res, result.items, { meta: { pagination: result.pagination } });
   },
   moderate: async (req, res) => {
@@ -42,5 +45,7 @@ module.exports = {
     return sendSuccess(res, await service.moderate(
       id(req.params.id, "review id"), moderation(req.body), moderatorId
     ));
-  }
+  },
+  remove: async (req, res) =>
+    sendSuccess(res, await service.remove(id(req.params.id, "review id")))
 };

@@ -212,11 +212,20 @@ router.get(
   "/seasonal-pricing",
   authorize("tours.read"),
   asyncHandler(async (req, res) => {
+    const where = [];
+    const params = [];
+    if (req.query.tour_id) {
+      where.push("sp.tour_id = ?");
+      params.push(Number(req.query.tour_id));
+    }
+    const sqlWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const [rows] = await pool.execute(
       `SELECT sp.*, t.title AS tour_title
          FROM tour_seasonal_pricing sp
          LEFT JOIN tours t ON t.id = sp.tour_id
-        ORDER BY sp.start_date DESC, sp.id DESC`
+        ${sqlWhere}
+        ORDER BY sp.start_date DESC, sp.id DESC`,
+      params
     );
     return sendSuccess(res, rows);
   })

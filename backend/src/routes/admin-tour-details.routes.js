@@ -12,6 +12,8 @@ router.patch("/:tourId/details", async (req, res, next) => {
   try {
     const { tourId } = req.params;
     const {
+      summary,
+      description,
       tour_type,
       difficulty_level,
       min_group_size,
@@ -28,6 +30,8 @@ router.patch("/:tourId/details", async (req, res, next) => {
 
     await pool.query(
       `UPDATE tours SET
+        summary = COALESCE(?, summary),
+        description = COALESCE(?, description),
         tour_type = COALESCE(?, tour_type),
         difficulty_level = COALESCE(?, difficulty_level),
         min_group_size = COALESCE(?, min_group_size),
@@ -42,6 +46,8 @@ router.patch("/:tourId/details", async (req, res, next) => {
         sort_order = COALESCE(?, sort_order)
       WHERE id = ?`,
       [
+        summary ?? null,
+        description ?? null,
         tour_type,
         difficulty_level,
         min_group_size,
