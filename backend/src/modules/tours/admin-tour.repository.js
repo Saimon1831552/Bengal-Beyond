@@ -1,8 +1,27 @@
 const { pool } = require("../../config/db");
 
-const FIELDS = ["slug", "title", "summary", "description", "destination", "duration_days", "base_price", "currency_code", "cover_image_url", "cancellation_policy"];
+const FIELDS = [
+  "slug",
+  "title",
+  "summary",
+  "description",
+  "destination",
+  "duration_days",
+  "base_price",
+  "currency_code",
+  "cover_image_url",
+  "cover_image_alt",
+  "cancellation_policy",
+  "trip_notes",
+  "meta_title",
+  "meta_description",
+  "focus_keywords",
+];
 const SELECT_FIELDS = `id, slug, title, summary, description, destination, duration_days,
-  base_price, currency_code, status, cover_image_url, cancellation_policy,
+  base_price, currency_code, status, cover_image_url, cover_image_alt,
+  cancellation_policy, trip_notes, meta_title, meta_description, focus_keywords,
+  tour_type, difficulty_level, min_group_size, max_group_size,
+  meeting_point, drop_off_point, languages, best_season, is_featured, sort_order,
   created_by, updated_by, created_at, updated_at`;
 
 async function findById(id, { includeDeleted = false } = {}) {

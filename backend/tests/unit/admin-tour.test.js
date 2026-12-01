@@ -2,7 +2,66 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const repository = require("../../src/modules/tours/admin-tour.repository");
 const service = require("../../src/modules/tours/admin-tour.service");
-const { listQuery } = require("../../src/modules/tours/admin-tour.schema");
+const { pool } = require("../../src/config/db");
+const {
+  createTourBody,
+  listQuery,
+  updateTourBody,
+} = require("../../src/modules/tours/admin-tour.schema");
+
+const contentFields = {
+  cover_image_alt: "Mountain lake at sunrise",
+  trip_notes: "Bring weather-appropriate clothing.",
+  meta_title: "A sample tour",
+  meta_description: "Explore the region with a local guide.",
+  focus_keywords: "local tour, guided trip",
+};
+
+test("admin tour create and update schemas accept SEO and trip-note fields", () => {
+  const createData = {
+    title: "Test tour",
+    destination: "Sylhet",
+    duration_days: 2,
+    base_price: 10,
+    ...contentFields,
+  };
+
+  assert.deepEqual(createTourBody.parse(createData), {
+    ...createData,
+    currency_code: "USD",
+  });
+  assert.deepEqual(updateTourBody.parse(contentFields), {
+    ...contentFields,
+    currency_code: "USD",
+  });
+});
+
+test("admin tour repository writes and reads SEO and trip-note fields", async (t) => {
+  const originalExecute = pool.execute;
+  const statements = [];
+  t.after(() => {
+    pool.execute = originalExecute;
+  });
+
+  pool.execute = async (sql) => {
+    statements.push(sql);
+    if (sql.startsWith("INSERT")) return [{ insertId: 42 }];
+    if (sql.startsWith("UPDATE tours")) return [{ affectedRows: 1 }];
+    return [[{ id: 42, ...contentFields }]];
+  };
+
+  await repository.create(contentFields, 1);
+  await repository.update(42, contentFields, 1);
+
+  const insertSql = statements.find((sql) => sql.startsWith("INSERT"));
+  const updateSql = statements.find((sql) => sql.startsWith("UPDATE tours"));
+  const selectSql = statements.find((sql) => sql.startsWith("SELECT id"));
+  for (const field of Object.keys(contentFields)) {
+    assert.match(insertSql, new RegExp(`\\b${field}\\b`));
+    assert.match(updateSql, new RegExp(`${field} = \\?`));
+    assert.match(selectSql, new RegExp(`\\b${field}\\b`));
+  }
+});
 
 test("admin tour list query parses pagination, search, and status filters", () => {
   assert.deepEqual(listQuery.parse({ page: "2", limit: "10", q: " tea ", status: "draft" }), {

@@ -67,12 +67,24 @@ export default async function TourDetailPage({ params }) {
 
   const { total, averageRating } = reviews.summary;
 
+  const toSafeHtml = (val) => {
+    if (!val || !String(val).trim()) return "";
+    const cleaned = sanitizeRichHtml(val);
+    if (cleaned && cleaned.trim()) return cleaned;
+    // Fallback if stored as plain text without HTML tags
+    return `<p>${String(val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\n+/g, "<br />")}</p>`;
+  };
+
   // 1. Sanitize all RichContentEditor HTML fields on the server for safe SSR
-  const overviewHtml = t.description ? sanitizeRichHtml(t.description) : "";
-  const cancellationHtml = t.cancellationPolicy
-    ? sanitizeRichHtml(t.cancellationPolicy)
-    : "";
-  const tripNotesHtml = t.tripNotes ? sanitizeRichHtml(t.tripNotes) : "";
+  const overviewHtml = toSafeHtml(t.description);
+  const cancellationHtml = toSafeHtml(
+    t.cancellationPolicy || t.cancellation_policy
+  );
+  const tripNotesHtml = toSafeHtml(t.tripNotes || t.trip_notes);
 
   const sanitizedTour = {
     ...t,
