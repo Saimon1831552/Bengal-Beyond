@@ -4,20 +4,21 @@ import { absoluteUrl } from "@/lib/seo";
 const clean = (obj) => JSON.parse(JSON.stringify(obj)); // drops undefined / empty
 
 export const organizationJsonLd = (info = {}) => {
+  const safeInfo = info || {};
   const { contact, social } = siteConfig;
-  const email = info.email || info.contact_email || info.support_email || contact.email || undefined;
-  const phone = info.phone || info.contact_phone || info.support_phone || contact.phone || undefined;
-  const street = info.address || contact.address.street || undefined;
-  const city = info.city || contact.address.city || undefined;
-  const country = info.country || contact.address.country || undefined;
+  const email = safeInfo.email || safeInfo.contact_email || safeInfo.support_email || contact?.email || undefined;
+  const phone = safeInfo.phone || safeInfo.contact_phone || safeInfo.support_phone || contact?.phone || undefined;
+  const street = safeInfo.address || contact?.address?.street || undefined;
+  const city = safeInfo.city || contact?.address?.city || undefined;
+  const country = safeInfo.country || contact?.address?.country || undefined;
   return clean({
     "@context": "https://schema.org",
     "@type": "TravelAgency",
     "@id": absoluteUrl("/#organization"),
-    name: info.site_name || siteConfig.name,
+    name: safeInfo.site_name || siteConfig.name,
     url: siteConfig.url,
     logo: absoluteUrl("/icons/logo.png"),
-    description: info.tagline || siteConfig.description,
+    description: safeInfo.tagline || siteConfig.description,
     email,
     telephone: phone,
     address: city || street
@@ -29,10 +30,10 @@ export const organizationJsonLd = (info = {}) => {
         }
       : undefined,
     sameAs: [
-      info.facebook_url || social.facebook,
-      info.instagram_url || social.instagram,
-      info.youtube_url || social.youtube,
-      info.x_url || social.x,
+      safeInfo.facebook_url || social.facebook,
+      safeInfo.instagram_url || social.instagram,
+      safeInfo.youtube_url || social.youtube,
+      safeInfo.x_url || social.x,
     ].filter(Boolean),
   });
 };
