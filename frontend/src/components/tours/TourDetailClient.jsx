@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import {
   Clock,
@@ -27,8 +27,8 @@ import {
   BedDouble,
   Loader2,
 } from "lucide-react";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+import api from "@/lib/axios";
+import { errMsg } from "@/lib/errors";
 
 const ICON_MAP = {
   ShieldCheck,
@@ -46,14 +46,14 @@ const TOUR_TYPE_LABELS = {
   custom: "Tailor-Made Tour",
 };
 
-function formatMoney(amount, currency = "BDT") {
+function formatMoney(amount, currency = "USD") {
   const num = Number(amount || 0);
   if (currency === "BDT") {
     return `৳${num.toLocaleString("en-BD")}`;
   }
   return new Intl.NumberFormat("en-US", {
     style: "currency",
-    currency,
+    currency: currency || "USD",
     maximumFractionDigits: 0,
   }).format(num);
 }
@@ -65,6 +65,14 @@ function formatDate(dateStr) {
     month: "short",
     year: "numeric",
   });
+}
+
+function makeIdempotencyKey(tourId) {
+  const rand =
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID().replace(/[^A-Za-z0-9-]/g, "")
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `bb-tour-${tourId}-${rand}`.slice(0, 120);
 }
 
 export default function TourDetailClient({
@@ -84,15 +92,17 @@ export default function TourDetailClient({
   relatedTours = [],
   whatsappPhone = "",
 }) {
+  const hasDepartures = departures.length > 0;
+
   // Interactive Booking State
   const [selectedDepartureId, setSelectedDepartureId] = useState(
-    departures?.[0]?.id || ""
+    departures?.[0]?.id ? String(departures[0].id) : ""
   );
   const [selectedPackageId, setSelectedPackageId] = useState(
-    tour.packages?.[0]?.id || ""
+    tour.packages?.[0]?.id ? String(tour.packages[0].id) : ""
   );
-  const [travelers, setTravelers] = useState(
-    Math.max(1, Number(tour.minGroupSize || 1))
+  const [quantity, setQuantity] = useState(
+    Math.min(20, Math.max(1, Number(tour.minGroupSize || 1)))
   );
   const [selectedAddonIds, setSelectedAddonIds] = useState([]);
   const [openFaqId, setOpenFaqId] = useState(faqs?.[0]?.id || null);
@@ -100,15 +110,37 @@ export default function TourDetailClient({
     tour.itineraries?.[0]?.day_number || 1
   );
 
-  // Quick Booking Drawer / Form State
+  // Checkout Form State (matches booking.controller.js)
   const [showCheckoutForm, setShowCheckoutForm] = useState(false);
-  const [guestName, setGuestName] = useState("");
-  const [guestEmail, setGuestEmail] = useState("");
-  const [guestPhone, setGuestPhone] = useState("");
-  const [specialRequests, setSpecialRequests] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerNationality, setCustomerNationality] = useState("");
+  const [travelersList, setTravelersList] = useState([
+    { traveler_name: "", traveler_type: "adult", nationality: "" },
+  ]);
+  const [preferredDateNote, setPreferredDateNote] = useState("");
+  const [idempotencyKey, setIdempotencyKey] = useState(() =>
+    makeIdempotencyKey(tour.id)
+  );
   const [submitting, setSubmitting] = useState(false);
   const [bookingResult, setBookingResult] = useState(null);
   const [bookingError, setBookingError] = useState("");
+
+  // Keep travelersList length strictly synchronized with `quantity`
+  useEffect(() => {
+    setTravelersList((prev) => {
+      const next = [...prev];
+      while (next.length < quantity) {
+        next.push({
+          traveler_name: "",
+          traveler_type: "adult",
+          nationality: customerNationality || "",
+        });
+      }
+      return next.slice(0, quantity);
+    });
+  }, [quantity, customerNationality]);
 
   const activeDeparture = useMemo(
     () => departures.find((d) => String(d.id) === String(selectedDepartureId)),
@@ -123,21 +155,21 @@ export default function TourDetailClient({
     [tour.packages, selectedPackageId]
   );
 
-  // Price Calculation
+  // Live Price Calculation (matches tour_addons.pricing_mode)
   const pricingBreakdown = useMemo(() => {
     const unitPrice = activePackage
       ? Number(activePackage.price_per_person)
       : activeDeparture?.effective_price
       ? Number(activeDeparture.effective_price)
-      : Number(tour.basePrice || 0);
+      : Number(tour.basePrice || tour.price || 0);
 
-    const baseSubtotal = unitPrice * travelers;
+    const baseSubtotal = unitPrice * quantity;
 
     const addonsTotal = addons
-      .filter((a) => selectedAddonIds.includes(a.id))
+      .filter((a) => selectedAddonIds.includes(Number(a.id)))
       .reduce((sum, a) => {
         const price = Number(a.price || 0);
-        return sum + (a.pricing_type === "per_person" ? price * travelers : price);
+        return sum + (a.pricing_mode === "per_person" ? price * quantity : price);
       }, 0);
 
     return {
@@ -146,11 +178,18 @@ export default function TourDetailClient({
       addonsTotal,
       grandTotal: baseSubtotal + addonsTotal,
     };
-  }, [activePackage, activeDeparture, tour.basePrice, travelers, addons, selectedAddonIds]);
+  }, [activePackage, activeDeparture, tour.basePrice, tour.price, quantity, addons, selectedAddonIds]);
 
-  const toggleAddon = (id) => {
+  const toggleAddon = (rawId) => {
+    const id = Number(rawId);
     setSelectedAddonIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const updateTraveler = (index, field, value) => {
+    setTravelersList((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, [field]: value } : item))
     );
   };
 
@@ -160,30 +199,65 @@ export default function TourDetailClient({
     setSubmitting(true);
 
     try {
-      const res = await fetch(`${API_BASE}/bookings`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tour_id: tour.id,
-          departure_id: selectedDepartureId || null,
-          package_id: selectedPackageId || null,
-          travelers_count: travelers,
-          addon_ids: selectedAddonIds,
-          customer_name: guestName,
-          customer_email: guestEmail,
-          customer_phone: guestPhone,
-          notes: specialRequests,
-        }),
-      });
+      if (hasDepartures) {
+        const departureId = Number(selectedDepartureId);
+        if (!Number.isSafeInteger(departureId) || departureId < 1) {
+          throw new Error("Please select a valid departure date.");
+        }
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || "Could not complete reservation.");
+        const normalizedTravelers = travelersList.map((t, idx) => ({
+          traveler_name:
+            (idx === 0 && !t.traveler_name.trim()
+              ? customerName.trim()
+              : t.traveler_name.trim()) || `Guest ${idx + 1}`,
+          traveler_type: t.traveler_type || "adult",
+          nationality:
+            (t.nationality || customerNationality || "").trim() || null,
+        }));
+
+        const payload = {
+          departure_id: departureId,
+          quantity,
+          addon_ids: [...selectedAddonIds].sort((a, b) => a - b),
+          customer_name: customerName.trim(),
+          customer_email: customerEmail.trim().toLowerCase(),
+          customer_phone: customerPhone.trim(),
+          customer_nationality: customerNationality.trim() || null,
+          travelers: normalizedTravelers,
+        };
+
+        const res = await api.post("/bookings", payload, {
+          headers: { "Idempotency-Key": idempotencyKey },
+        });
+
+        setBookingResult({
+          mode: "booking",
+          reference:
+            res.data?.booking_reference ||
+            res.data?.booking?.booking_reference ||
+            res.data?.booking_id ||
+            res.data?.id ||
+            "Confirmed",
+        });
+      } else {
+        // Fallback when no scheduled departures exist: submit custom date enquiry
+        await api.post("/support/enquiries", {
+          name: customerName.trim(),
+          email: customerEmail.trim().toLowerCase(),
+          phone: customerPhone.trim(),
+          subject: `Private Departure Request: ${tour.title}`,
+          message: `Tour: ${tour.title} (ID: ${tour.id})\nGuests: ${quantity}\nPreferred Date / Notes: ${
+            preferredDateNote || "Flexible"
+          }\nNationality: ${customerNationality || "N/A"}`,
+        });
+
+        setBookingResult({
+          mode: "enquiry",
+          reference: "Custom Date Request Received",
+        });
       }
-
-      setBookingResult(data);
     } catch (err) {
-      setBookingError(err.message || "Something went wrong. Please try again.");
+      setBookingError(errMsg(err));
     } finally {
       setSubmitting(false);
     }
@@ -193,10 +267,15 @@ export default function TourDetailClient({
     const cleanPhone = String(whatsappPhone || "").replace(/[^0-9]/g, "");
     if (!cleanPhone) return null;
     const msg = encodeURIComponent(
-      `Hi Bengal Beyond! I'm interested in "${tour.title}" for ${travelers} traveler(s).`
+      `Hi Bengal Beyond! I'm interested in "${tour.title}" for ${quantity} traveler(s).`
     );
     return `https://wa.me/${cleanPhone}?text=${msg}`;
-  }, [whatsappPhone, tour.title, travelers]);
+  }, [whatsappPhone, tour.title, quantity]);
+
+  const maxSelectableGuests = Math.min(
+    20,
+    activeDeparture?.seats_available || tour.maxGroupSize || 20
+  );
 
   return (
     <div className="pb-20">
@@ -315,7 +394,6 @@ export default function TourDetailClient({
               <p className="text-stone-700 leading-relaxed">{tour.summary}</p>
             )}
 
-            {/* Day-by-Day Itinerary Accordion */}
             {tour.itineraries?.length > 0 && (
               <div className="mt-8 border-t border-stone-100 pt-6">
                 <h3 className="text-lg font-bold text-stone-900 mb-4">
@@ -428,13 +506,12 @@ export default function TourDetailClient({
               <span className="text-sm text-stone-500">
                 Starting from{" "}
                 <strong className="text-lg text-emerald-700">
-                  {formatMoney(tour.basePrice, tour.currency)}
+                  {formatMoney(tour.basePrice || tour.price, tour.currency)}
                 </strong>{" "}
                 / person
               </span>
             </div>
 
-            {/* Active Seasonal Offers */}
             {seasonalOffers.length > 0 && (
               <div className="mb-6 space-y-2.5">
                 {seasonalOffers.map((offer) => (
@@ -445,21 +522,19 @@ export default function TourDetailClient({
                     <Tag className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
                     <div>
                       <p className="text-sm font-bold text-amber-900">
-                        {offer.season_name} ({formatDate(offer.start_date)} –{" "}
+                        {offer.name} ({formatDate(offer.start_date)} –{" "}
                         {formatDate(offer.end_date)})
                       </p>
-                      {offer.description && (
-                        <p className="text-xs text-amber-800 mt-0.5">
-                          {offer.description}
-                        </p>
-                      )}
+                      <p className="text-xs text-amber-800 mt-0.5">
+                        Seasonal rate adjustment: {offer.adjustment_type} (
+                        {offer.adjustment_value})
+                      </p>
                     </div>
                   </div>
                 ))}
               </div>
             )}
 
-            {/* Tiered Packages */}
             {tour.packages?.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {tour.packages.map((pkg) => {
@@ -467,7 +542,7 @@ export default function TourDetailClient({
                   return (
                     <div
                       key={pkg.id}
-                      onClick={() => setSelectedPackageId(pkg.id)}
+                      onClick={() => setSelectedPackageId(String(pkg.id))}
                       className={`cursor-pointer rounded-2xl border-2 p-5 transition-all ${
                         isSelected
                           ? "border-emerald-600 bg-emerald-50/30 shadow-md"
@@ -505,8 +580,10 @@ export default function TourDetailClient({
             ) : (
               <div className="rounded-2xl bg-stone-50 p-5 text-sm text-stone-700">
                 Standard all-inclusive per-person rate:{" "}
-                <strong>{formatMoney(tour.basePrice, tour.currency)}</strong>.
-                Select your preferred departure date on the right to reserve seats.
+                <strong>
+                  {formatMoney(tour.basePrice || tour.price, tour.currency)}
+                </strong>
+                . Select your preferred departure date on the right to reserve seats.
               </div>
             )}
           </section>
@@ -744,24 +821,24 @@ export default function TourDetailClient({
             <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center space-y-3">
               <CheckCircle2 className="h-10 w-10 text-emerald-600 mx-auto" />
               <h3 className="font-bold text-emerald-950">
-                Seats Reserved!
+                {bookingResult.mode === "booking"
+                  ? "Seats Reserved!"
+                  : "Date Request Sent!"}
               </h3>
               <p className="text-xs text-emerald-800">
-                Booking Reference:{" "}
-                <strong>
-                  {bookingResult.booking_code || bookingResult.id || "Confirmed"}
-                </strong>
-                . Check your email for itinerary and payment details.
+                Reference: <strong>{bookingResult.reference}</strong>. Check your
+                email for confirmation details.
               </p>
               <button
                 type="button"
                 onClick={() => {
                   setBookingResult(null);
                   setShowCheckoutForm(false);
+                  setIdempotencyKey(makeIdempotencyKey(tour.id));
                 }}
                 className="w-full rounded-xl bg-emerald-700 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
               >
-                Make Another Inquiry
+                Book Another Date
               </button>
             </div>
           ) : (
@@ -772,7 +849,7 @@ export default function TourDetailClient({
                   <Calendar className="inline h-3.5 w-3.5 mr-1 text-emerald-600" />
                   Select Departure Date
                 </label>
-                {departures.length > 0 ? (
+                {hasDepartures ? (
                   <select
                     value={selectedDepartureId}
                     onChange={(e) => setSelectedDepartureId(e.target.value)}
@@ -821,35 +898,28 @@ export default function TourDetailClient({
                 </div>
               )}
 
-              {/* Travelers Counter */}
+              {/* Quantity Counter (1–20) */}
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1.5">
                   Travelers
                 </label>
                 <div className="flex items-center justify-between rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2">
-                  <span className="text-sm text-stone-700">Adults / Guests</span>
+                  <span className="text-sm text-stone-700">Guests (max {maxSelectableGuests})</span>
                   <div className="flex items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => setTravelers((t) => Math.max(1, t - 1))}
+                      onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                       className="h-7 w-7 rounded-lg bg-white border border-stone-300 font-bold text-stone-700 hover:bg-stone-100"
                     >
                       -
                     </button>
                     <span className="w-6 text-center text-sm font-bold text-stone-900">
-                      {travelers}
+                      {quantity}
                     </span>
                     <button
                       type="button"
                       onClick={() =>
-                        setTravelers((t) =>
-                          Math.min(
-                            activeDeparture?.seats_available ||
-                              tour.maxGroupSize ||
-                              20,
-                            t + 1
-                          )
-                        )
+                        setQuantity((q) => Math.min(maxSelectableGuests, q + 1))
                       }
                       className="h-7 w-7 rounded-lg bg-white border border-stone-300 font-bold text-stone-700 hover:bg-stone-100"
                     >
@@ -874,7 +944,7 @@ export default function TourDetailClient({
                         <span className="flex items-center gap-2 text-stone-800">
                           <input
                             type="checkbox"
-                            checked={selectedAddonIds.includes(addon.id)}
+                            checked={selectedAddonIds.includes(Number(addon.id))}
                             onChange={() => toggleAddon(addon.id)}
                             className="rounded text-emerald-600 focus:ring-emerald-500"
                           />
@@ -894,7 +964,7 @@ export default function TourDetailClient({
                 <div className="flex justify-between text-stone-600">
                   <span>
                     {formatMoney(pricingBreakdown.unitPrice, tour.currency)} ×{" "}
-                    {travelers}
+                    {quantity}
                   </span>
                   <span>
                     {formatMoney(pricingBreakdown.baseSubtotal, tour.currency)}
@@ -916,45 +986,113 @@ export default function TourDetailClient({
                 </div>
               </div>
 
-              {/* Expandable Traveler Details */}
+              {/* Expandable Lead Contact & Per-Traveler Details */}
               {showCheckoutForm && (
                 <div className="space-y-3 border-t border-stone-200 pt-4">
+                  <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                    Lead Contact Details
+                  </p>
                   <input
                     type="text"
                     required
-                    placeholder="Full Name *"
-                    value={guestName}
-                    onChange={(e) => setGuestName(e.target.value)}
-                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm"
+                    maxLength={160}
+                    placeholder="Lead Contact Full Name *"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
                   />
                   <input
                     type="email"
                     required
+                    maxLength={254}
                     placeholder="Email Address *"
-                    value={guestEmail}
-                    onChange={(e) => setGuestEmail(e.target.value)}
-                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
                   />
                   <input
                     type="tel"
                     required
+                    maxLength={30}
                     placeholder="Phone / WhatsApp (+880...) *"
-                    value={guestPhone}
-                    onChange={(e) => setGuestPhone(e.target.value)}
-                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm"
-                  />
-                  <textarea
-                    rows={2}
-                    placeholder="Preferred date or dietary/pickup notes (optional)"
-                    value={specialRequests}
-                    onChange={(e) => setSpecialRequests(e.target.value)}
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
                     className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
                   />
+                  <input
+                    type="text"
+                    maxLength={100}
+                    placeholder="Nationality (e.g., Bangladeshi, British)"
+                    value={customerNationality}
+                    onChange={(e) => setCustomerNationality(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+                  />
+
+                  {hasDepartures ? (
+                    <div className="space-y-2 pt-1">
+                      <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                        Traveler Roster ({quantity})
+                      </p>
+                      {travelersList.map((trv, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-xl border border-stone-200 bg-stone-50 p-2.5 space-y-2"
+                        >
+                          <input
+                            type="text"
+                            required
+                            maxLength={160}
+                            placeholder={
+                              idx === 0
+                                ? "Traveler 1 Full Name *"
+                                : `Traveler ${idx + 1} Full Name *`
+                            }
+                            value={trv.traveler_name}
+                            onChange={(e) =>
+                              updateTraveler(idx, "traveler_name", e.target.value)
+                            }
+                            className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                          <div className="grid grid-cols-2 gap-2">
+                            <select
+                              value={trv.traveler_type}
+                              onChange={(e) =>
+                                updateTraveler(idx, "traveler_type", e.target.value)
+                              }
+                              className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs"
+                            >
+                              <option value="adult">Adult</option>
+                              <option value="child">Child</option>
+                              <option value="infant">Infant</option>
+                            </select>
+                            <input
+                              type="text"
+                              maxLength={100}
+                              placeholder="Nationality"
+                              value={trv.nationality}
+                              onChange={(e) =>
+                                updateTraveler(idx, "nationality", e.target.value)
+                              }
+                              className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <textarea
+                      rows={2}
+                      placeholder="Preferred travel dates & pickup hotel"
+                      value={preferredDateNote}
+                      onChange={(e) => setPreferredDateNote(e.target.value)}
+                      className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+                    />
+                  )}
                 </div>
               )}
 
               {bookingError && (
-                <p className="text-xs font-medium text-rose-600">
+                <p role="alert" className="text-xs font-medium text-rose-600">
                   {bookingError}
                 </p>
               )}
@@ -965,7 +1103,9 @@ export default function TourDetailClient({
                   onClick={() => setShowCheckoutForm(true)}
                   className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700"
                 >
-                  <span>Reserve Your Spot</span>
+                  <span>
+                    {hasDepartures ? "Reserve Your Spot" : "Request Custom Date"}
+                  </span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
               ) : (
@@ -977,10 +1117,14 @@ export default function TourDetailClient({
                   {submitting ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Holding Seats...</span>
+                      <span>Submitting...</span>
                     </>
                   ) : (
-                    <span>Confirm Reservation</span>
+                    <span>
+                      {hasDepartures
+                        ? "Confirm Reservation"
+                        : "Send Date Inquiry"}
+                    </span>
                   )}
                 </button>
               )}
@@ -1031,22 +1175,22 @@ export default function TourDetailClient({
                 <div className="relative h-44 w-full overflow-hidden bg-stone-200">
                   <img
                     src={
-                      item.cover_image_url ||
                       item.image ||
+                      item.cover_image_url ||
                       "/images/placeholder-bangladesh.jpg"
                     }
                     alt={item.title}
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />
                   <span className="absolute top-3 left-3 rounded-full bg-stone-950/65 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
-                    {item.duration_days || item.days}{" "}
-                    {(item.duration_days || item.days) === 1 ? "Day" : "Days"}
+                    {item.days || item.duration_days}{" "}
+                    {(item.days || item.duration_days) === 1 ? "Day" : "Days"}
                   </span>
                 </div>
 
                 <div className="p-4">
                   <p className="text-xs font-medium text-emerald-700">
-                    {item.destination_name || item.destination || "Bangladesh"}
+                    {item.destination || item.destination_name || "Bangladesh"}
                   </p>
                   <h3 className="mt-1 line-clamp-2 text-sm font-bold text-stone-900 group-hover:text-emerald-700">
                     {item.title}
@@ -1055,8 +1199,8 @@ export default function TourDetailClient({
                     <span className="text-xs text-stone-500">From</span>
                     <span className="text-sm font-extrabold text-stone-900">
                       {formatMoney(
-                        item.base_price || item.basePrice,
-                        item.currency || "BDT"
+                        item.basePrice || item.price || item.base_price,
+                        item.currency || item.currency_code || "USD"
                       )}
                     </span>
                   </div>

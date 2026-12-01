@@ -1,6 +1,6 @@
 // backend/src/routes/admin-tour-details.routes.js
 const express = require("express");
-const db = require("../config/db"); // verify path matches your pool export (e.g., ../db or ../config/db)
+const { pool } = require("../config/db");
 
 const router = express.Router();
 
@@ -26,7 +26,7 @@ router.patch("/:tourId/details", async (req, res, next) => {
       sort_order,
     } = req.body;
 
-    await db.query(
+    await pool.query(
       `UPDATE tours SET
         tour_type = COALESCE(?, tour_type),
         difficulty_level = COALESCE(?, difficulty_level),
@@ -69,7 +69,7 @@ router.patch("/:tourId/details", async (req, res, next) => {
  */
 router.get("/:tourId/highlights", async (req, res, next) => {
   try {
-    const [rows] = await db.query(
+    const [rows] = await pool.query(
       "SELECT * FROM tour_highlights WHERE tour_id = ? ORDER BY sort_order ASC, id ASC",
       [req.params.tourId]
     );
@@ -82,7 +82,7 @@ router.get("/:tourId/highlights", async (req, res, next) => {
 router.post("/:tourId/highlights", async (req, res, next) => {
   try {
     const { highlight_text, icon_name = "Sparkles", sort_order = 0 } = req.body;
-    const [result] = await db.query(
+    const [result] = await pool.query(
       "INSERT INTO tour_highlights (tour_id, highlight_text, icon_name, sort_order) VALUES (?, ?, ?, ?)",
       [req.params.tourId, highlight_text, icon_name, sort_order]
     );
@@ -94,7 +94,7 @@ router.post("/:tourId/highlights", async (req, res, next) => {
 
 router.delete("/:tourId/highlights/:id", async (req, res, next) => {
   try {
-    await db.query(
+    await pool.query(
       "DELETE FROM tour_highlights WHERE id = ? AND tour_id = ?",
       [req.params.id, req.params.tourId]
     );
@@ -109,7 +109,7 @@ router.delete("/:tourId/highlights/:id", async (req, res, next) => {
  */
 router.get("/:tourId/inclusions-exclusions", async (req, res, next) => {
   try {
-    const [rows] = await db.query(
+    const [rows] = await pool.query(
       "SELECT * FROM tour_inclusions_exclusions WHERE tour_id = ? ORDER BY item_type ASC, sort_order ASC",
       [req.params.tourId]
     );
@@ -122,7 +122,7 @@ router.get("/:tourId/inclusions-exclusions", async (req, res, next) => {
 router.post("/:tourId/inclusions-exclusions", async (req, res, next) => {
   try {
     const { item_type = "included", label, details = null, sort_order = 0 } = req.body;
-    const [result] = await db.query(
+    const [result] = await pool.query(
       "INSERT INTO tour_inclusions_exclusions (tour_id, item_type, label, details, sort_order) VALUES (?, ?, ?, ?, ?)",
       [req.params.tourId, item_type, label, details, sort_order]
     );
@@ -134,7 +134,7 @@ router.post("/:tourId/inclusions-exclusions", async (req, res, next) => {
 
 router.delete("/:tourId/inclusions-exclusions/:id", async (req, res, next) => {
   try {
-    await db.query(
+    await pool.query(
       "DELETE FROM tour_inclusions_exclusions WHERE id = ? AND tour_id = ?",
       [req.params.id, req.params.tourId]
     );
@@ -149,8 +149,8 @@ router.delete("/:tourId/inclusions-exclusions/:id", async (req, res, next) => {
  */
 router.get("/:tourId/gallery", async (req, res, next) => {
   try {
-    const [rows] = await db.query(
-      "SELECT * FROM gallery_items WHERE tour_id = ? ORDER BY is_hero DESC, sort_order ASC",
+    const [rows] = await pool.query(
+      "SELECT * FROM gallery_items WHERE tour_id = ? ORDER BY sort_order ASC, id ASC",
       [req.params.tourId]
     );
     res.json({ success: true, data: rows });
@@ -165,13 +165,12 @@ router.post("/:tourId/gallery", async (req, res, next) => {
       title = "",
       media_url,
       alt_text = "",
-      is_hero = 1,
       sort_order = 0,
     } = req.body;
-    const [result] = await db.query(
-      `INSERT INTO gallery_items (tour_id, title, media_url, alt_text, is_hero, sort_order, status)
-       VALUES (?, ?, ?, ?, ?, ?, 'published')`,
-      [req.params.tourId, title, media_url, alt_text, is_hero ? 1 : 0, sort_order]
+    const [result] = await pool.query(
+      `INSERT INTO gallery_items (tour_id, title, media_url, alt_text, sort_order, status)
+       VALUES (?, ?, ?, ?, ?, 'published')`,
+      [req.params.tourId, title, media_url, alt_text, sort_order]
     );
     res.status(201).json({ success: true, id: result.insertId });
   } catch (err) {
@@ -181,7 +180,7 @@ router.post("/:tourId/gallery", async (req, res, next) => {
 
 router.delete("/:tourId/gallery/:id", async (req, res, next) => {
   try {
-    await db.query(
+    await pool.query(
       "DELETE FROM gallery_items WHERE id = ? AND tour_id = ?",
       [req.params.id, req.params.tourId]
     );
@@ -196,7 +195,7 @@ router.delete("/:tourId/gallery/:id", async (req, res, next) => {
  */
 router.get("/:tourId/faqs", async (req, res, next) => {
   try {
-    const [rows] = await db.query(
+    const [rows] = await pool.query(
       "SELECT * FROM faqs WHERE tour_id = ? ORDER BY sort_order ASC, id ASC",
       [req.params.tourId]
     );
@@ -209,7 +208,7 @@ router.get("/:tourId/faqs", async (req, res, next) => {
 router.post("/:tourId/faqs", async (req, res, next) => {
   try {
     const { category = "General", question, answer, sort_order = 0 } = req.body;
-    const [result] = await db.query(
+    const [result] = await pool.query(
       `INSERT INTO faqs (tour_id, category, question, answer, sort_order, status)
        VALUES (?, ?, ?, ?, ?, 'published')`,
       [req.params.tourId, category, question, answer, sort_order]
@@ -222,7 +221,7 @@ router.post("/:tourId/faqs", async (req, res, next) => {
 
 router.delete("/:tourId/faqs/:id", async (req, res, next) => {
   try {
-    await db.query("DELETE FROM faqs WHERE id = ? AND tour_id = ?", [
+    await pool.query("DELETE FROM faqs WHERE id = ? AND tour_id = ?", [
       req.params.id,
       req.params.tourId,
     ]);

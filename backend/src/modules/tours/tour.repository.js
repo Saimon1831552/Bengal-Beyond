@@ -55,7 +55,10 @@ async function findPublishedBySlug(slug) {
             d.slug AS destination_slug,
             t.duration_days, t.base_price, t.currency_code,
             t.cover_image_url, t.cover_image_alt,
-            t.cancellation_policy, t.meta_title, t.meta_description, t.focus_keywords,
+            t.tour_type, t.difficulty_level, t.min_group_size, t.max_group_size,
+            t.meeting_point, t.drop_off_point, t.languages, t.best_season,
+            t.cancellation_policy, t.trip_notes,
+            t.meta_title, t.meta_description, t.focus_keywords,
             t.created_at, t.updated_at,
             (SELECT GROUP_CONCAT(DISTINCT c.name ORDER BY c.name SEPARATOR ', ')
                 FROM tour_category_assignments ca
@@ -73,7 +76,16 @@ async function findPublishedBySlug(slug) {
   const tour = rows[0] || null;
   if (!tour) return null;
 
-  const [[itineraries], [packages], [addons], [seasonalPricing]] = await Promise.all([
+  const [
+    [itineraries],
+    [packages],
+    [addons],
+    [seasonalPricing],
+    [gallery],
+    [highlights],
+    [incExc],
+    [faqs],
+  ] = await Promise.all([
     pool.execute(
       `SELECT id, day_number, title, description, meals, accommodation_note
          FROM tour_itineraries WHERE tour_id = ? ORDER BY day_number ASC, id ASC`,
@@ -96,6 +108,34 @@ async function findPublishedBySlug(slug) {
         ORDER BY start_date ASC`,
       [tour.id]
     ),
+    pool.execute(
+      `SELECT id, title, media_url, alt_text, sort_order
+         FROM gallery_items
+        WHERE tour_id = ? AND status = 'published'
+        ORDER BY sort_order ASC, id ASC`,
+      [tour.id]
+    ),
+    pool.execute(
+      `SELECT id, highlight_text, icon_name, sort_order
+         FROM tour_highlights
+        WHERE tour_id = ?
+        ORDER BY sort_order ASC, id ASC`,
+      [tour.id]
+    ),
+    pool.execute(
+      `SELECT id, item_type, label, details, sort_order
+         FROM tour_inclusions_exclusions
+        WHERE tour_id = ?
+        ORDER BY sort_order ASC, id ASC`,
+      [tour.id]
+    ),
+    pool.execute(
+      `SELECT id, category, question, answer, sort_order
+         FROM faqs
+        WHERE tour_id = ? AND status = 'published'
+        ORDER BY sort_order ASC, id ASC`,
+      [tour.id]
+    ),
   ]);
 
   return {
@@ -104,6 +144,11 @@ async function findPublishedBySlug(slug) {
     packages: packages.map((p) => ({ ...p, inclusions: parseJsonList(p.inclusions_json) })),
     addons,
     seasonal_pricing: seasonalPricing,
+    gallery,
+    highlights,
+    inclusions: incExc.filter((item) => item.item_type === "included"),
+    exclusions: incExc.filter((item) => item.item_type === "excluded"),
+    faqs,
   };
 }
 

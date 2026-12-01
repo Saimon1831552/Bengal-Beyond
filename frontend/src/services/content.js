@@ -104,6 +104,18 @@ function mapTour(r, destinationSlugs = []) {
       ? [r.destination_slug]
       : [];
 
+  const gallery = Array.isArray(r.gallery)
+    ? r.gallery.map((g) =>
+        typeof g === "string"
+          ? { url: resolveAssetUrl(g), alt: r.title }
+          : {
+              ...g,
+              url: resolveAssetUrl(g.media_url || g.url || g.image_url),
+              alt: g.alt_text || g.alt || r.title,
+            }
+      )
+    : [];
+
   return {
     id: r.id,
     slug: r.slug,
@@ -112,11 +124,23 @@ function mapTour(r, destinationSlugs = []) {
     categories,
     tags,
     destination: r.destination,
-    days: r.duration_days,
+    days: Number(r.duration_days || r.days || 1),
     destinations: resolvedDestinations,
     summary: r.summary || "",
     description: r.description || null,
     cancellationPolicy: r.cancellation_policy || "",
+    tripNotes: r.trip_notes || "",
+
+    // Quick View metadata
+    tourType: r.tour_type || "private_or_group",
+    difficultyLevel: r.difficulty_level || "easy",
+    minGroupSize: Number(r.min_group_size || 1),
+    maxGroupSize: Number(r.max_group_size || 15),
+    meetingPoint: r.meeting_point || "",
+    dropOffPoint: r.drop_off_point || "",
+    languages: r.languages || "English, Bengali",
+    bestSeason: r.best_season || "October – March",
+
     image: resolveAssetUrl(r.cover_image_url),
     imageAlt: r.cover_image_alt || r.title,
     metaTitle: r.meta_title || "",
@@ -125,12 +149,23 @@ function mapTour(r, destinationSlugs = []) {
       ? String(r.focus_keywords).split(",").map((k) => k.trim()).filter(Boolean)
       : [],
     price: r.base_price != null ? Number(r.base_price) : undefined,
-    currency: r.currency_code,
+    basePrice: r.base_price != null ? Number(r.base_price) : 0,
+    currency: r.currency_code || "USD",
     updatedAt: r.updated_at,
+
+    // Relational sections
+    gallery,
+    highlights: Array.isArray(r.highlights) ? r.highlights : [],
+    inclusions: Array.isArray(r.inclusions) ? r.inclusions : [],
+    exclusions: Array.isArray(r.exclusions) ? r.exclusions : [],
     itineraries: Array.isArray(r.itineraries) ? r.itineraries : [],
     packages: Array.isArray(r.packages) ? r.packages : [],
     addons: Array.isArray(r.addons) ? r.addons : [],
-    seasonalPricing: Array.isArray(r.seasonal_pricing) ? r.seasonal_pricing : [],
+    seasonalOffers: Array.isArray(r.seasonal_offers || r.seasonal_pricing)
+      ? (r.seasonal_offers || r.seasonal_pricing)
+      : [],
+    whyBookWithUs: Array.isArray(r.why_book_with_us) ? r.why_book_with_us : [],
+    faqs: Array.isArray(r.faqs) ? r.faqs : [],
   };
 }
 
@@ -221,7 +256,28 @@ export async function getCategories() {
 export async function getTour(slug) {
   const r = await api(`/tours/${encodeURIComponent(slug)}`, TOUR_REVALIDATE);
   if (!r) return null;
-  return mapTour(r, r.destination_slug ? [r.destination_slug] : []);
+
+  const tour = r.tour || r;
+  const detail = {
+    ...tour,
+    gallery: r.gallery ?? tour.gallery,
+    highlights: r.highlights ?? tour.highlights,
+    inclusions: r.inclusions ?? tour.inclusions,
+    exclusions: r.exclusions ?? tour.exclusions,
+    itineraries: r.itinerary ?? r.itineraries ?? tour.itineraries,
+    packages: r.pricing?.packages ?? r.packages ?? tour.packages,
+    addons: r.pricing?.addons ?? r.addons ?? tour.addons,
+    seasonal_offers:
+      r.pricing?.seasonal_offers ??
+      r.seasonal_offers ??
+      r.seasonal_pricing ??
+      tour.seasonal_offers ??
+      tour.seasonal_pricing,
+    why_book_with_us: r.why_book_with_us ?? tour.why_book_with_us,
+    faqs: r.faqs ?? tour.faqs,
+  };
+
+  return mapTour(detail, detail.destination_slug ? [detail.destination_slug] : []);
 }
 
 /* ---------- blog ---------- */
@@ -235,52 +291,4 @@ export async function getPosts() {
 export async function getPost(slug) {
   const r = await api(`/blog/${encodeURIComponent(slug)}`, 60);
   return r ? mapPost(r) : null;
-}
-
-// inside frontend/src/services/content.js -> normalizeTour(payload)
-export function normalizeTour(payload) {
-  // Supports both flat tour object or { tour, gallery, highlights, ... } envelope
-  const raw = payload?.tour ? payload.tour : payload;
-  if (!raw) return null;
-
-  return {
-    ...raw,
-    id: raw.id,
-    slug: raw.slug,
-    title: raw.title,
-    summary: raw.summary,
-    description: raw.description,
-    days: Number(raw.duration_days || raw.days || 1),
-    tourType: raw.tour_type || "private_or_group",
-    difficultyLevel: raw.difficulty_level || "easy",
-    minGroupSize: Number(raw.min_group_size || 1),
-    maxGroupSize: Number(raw.max_group_size || 15),
-    meetingPoint: raw.meeting_point || "",
-    dropOffPoint: raw.drop_off_point || "",
-    languages: raw.languages || "English, Bengali",
-    bestSeason: raw.best_season || "October – March",
-    basePrice: Number(raw.base_price || 0),
-    currency: raw.currency || "BDT",
-    image: raw.cover_image_url || raw.image || "",
-    imageAlt: raw.cover_image_alt || raw.title,
-    destination: raw.destination_name || raw.destination || "",
-    destinations: raw.destination_slug ? [raw.destination_slug] : raw.destinations || [],
-    cancellationPolicy: raw.cancellation_policy || "",
-    tripNotes: raw.trip_notes || "",
-    metaTitle: raw.meta_title || "",
-    metaDescription: raw.meta_description || "",
-    focusKeywords: raw.focus_keywords || [],
-
-    // Relational collections from GET /api/tours/:slug
-    gallery: payload?.gallery || raw.gallery || [],
-    highlights: payload?.highlights || raw.highlights || [],
-    inclusions: payload?.inclusions || raw.inclusions || [],
-    exclusions: payload?.exclusions || raw.exclusions || [],
-    itineraries: payload?.itinerary || raw.itineraries || [],
-    packages: payload?.pricing?.packages || raw.packages || [],
-    seasonalOffers: payload?.pricing?.seasonal_offers || raw.seasonal_offers || [],
-    addons: payload?.pricing?.addons || raw.addons || [],
-    whyBookWithUs: payload?.why_book_with_us || raw.why_book_with_us || [],
-    faqs: payload?.faqs || raw.faqs || [],
-  };
 }
