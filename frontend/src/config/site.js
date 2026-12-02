@@ -1,11 +1,16 @@
+const RAW_SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.RAILWAY_PUBLIC_DOMAIN
+    ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
+    : "https://bengal-beyond-production.up.railway.app");
+
 export const siteConfig = {
   name: "Bengal Beyond",
   legalName: "Bengal Beyond",
   tagline: "Discover Bangladesh. Beyond the Ordinary.",
   description:
     "Premium guided tours and travel experiences in Bangladesh: Sundarbans mangrove cruises, Cox's Bazar beaches, Sylhet tea country, Sajek Valley and more.",
-  // Set NEXT_PUBLIC_SITE_URL in .env.local / hosting dashboard (no trailing slash)
-  url: (process.env.NEXT_PUBLIC_SITE_URL).replace(/\/$/, ""),
+  url: RAW_SITE_URL.replace(/\/+$/, ""),
   locale: "en_US",
   language: "en",
   themeColor: "#123D32",
@@ -19,23 +24,28 @@ export const siteConfig = {
     "Sajek Valley",
     "Bangladesh tourism",
   ],
-  // Fill these in before launch
-  contact: { email: "", phone: "", address: { street: "", city: "", country: "BD" } },
-  social: {
-    // full profile URLs, used in Organization JSON-LD `sameAs`
-    facebook: "",
-    instagram: "",
-    youtube: "",
-    x: "",
+  contact: {
+    email: process.env.NEXT_PUBLIC_CONTACT_EMAIL || "hello@bengalbeyond.com",
+    phone: process.env.NEXT_PUBLIC_CONTACT_PHONE || "+8801700000000",
+    address: {
+      street: "Gulshan",
+      city: "Dhaka",
+      country: "BD",
+    },
   },
-  twitterHandle: "", // e.g. "@bengalbeyond"
+  social: {
+    facebook: process.env.NEXT_PUBLIC_FACEBOOK_URL || "",
+    instagram: process.env.NEXT_PUBLIC_INSTAGRAM_URL || "",
+    youtube: process.env.NEXT_PUBLIC_YOUTUBE_URL || "",
+    x: process.env.NEXT_PUBLIC_X_URL || "",
+  },
+  twitterHandle: "@bengalbeyond",
   verification: {
     google: process.env.NEXT_PUBLIC_GSC_VERIFICATION || "",
     bing: process.env.NEXT_PUBLIC_BING_VERIFICATION || "",
   },
 };
 
-// Routes that must never be indexed
 export const privatePaths = [
   "/admin",
   "/dashboard",
@@ -50,6 +60,7 @@ export const privatePaths = [
   "/sign-in",
   "/sign-up",
   "/register",
+  "/forgot-password",
   "/reset-password",
   "/verify-email",
   "/api",

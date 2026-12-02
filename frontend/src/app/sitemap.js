@@ -16,6 +16,7 @@ export default async function sitemap() {
     { path: "/destinations", priority: 0.9, changeFrequency: "weekly" },
     { path: "/tours", priority: 0.9, changeFrequency: "weekly" },
     { path: "/blog", priority: 0.7, changeFrequency: "weekly" },
+    { path: "/faqs", priority: 0.6, changeFrequency: "monthly" },
     { path: "/about", priority: 0.5, changeFrequency: "yearly" },
     { path: "/contact", priority: 0.5, changeFrequency: "yearly" },
   ].map((r) => ({ url: absoluteUrl(r.path), lastModified: now, changeFrequency: r.changeFrequency, priority: r.priority }));

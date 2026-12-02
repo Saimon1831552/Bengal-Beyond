@@ -36,9 +36,9 @@ export const metadata = {
     description: siteConfig.description,
     images: [
       {
-        url: "/social-sharing_banner.png",
-        width: 1467,
-        height: 768,
+        url: "/social-sharing_banner.jpg",
+        width: 1200,
+        height: 630,
         alt: `${siteConfig.name} - Discover Bangladesh Beyond the Ordinary`,
       },
     ],
@@ -47,7 +47,7 @@ export const metadata = {
     card: "summary_large_image",
     title: siteConfig.name,
     description: siteConfig.description,
-    images: ["/social-sharing_banner.png"],
+    images: ["/social-sharing_banner.jpg"],
   },
   robots: {
     index: true,

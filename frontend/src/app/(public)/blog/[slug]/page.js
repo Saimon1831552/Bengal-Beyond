@@ -2,8 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Container from "@/components/ui/Container";
+import Breadcrumbs from "@/components/seo/Breadcrumbs";
+import JsonLd from "@/components/seo/JsonLd";
 import { sanitizeRichHtml } from "@/lib/sanitizeRichHtml";
 import { buildMetadata } from "@/lib/seo";
+import { articleJsonLd } from "@/lib/jsonld";
 import { siteConfig } from "@/config/site";
 import { getPost, getPosts } from "@/services/content";
 
@@ -20,16 +23,18 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }) {
   const { slug } = await params;
   const post = await getPost(slug);
-  if (!post) {
-    return buildMetadata({
-      title: `Travel Journal — ${siteConfig.name}`,
-      path: `/blog/${slug}`,
-    });
-  }
+  if (!post) return {};
+
   return buildMetadata({
-    title: `${post.title} — ${siteConfig.name} Journal`,
-    description: post.excerpt || "",
-    path: `/blog/${slug}`,
+    title: post.seoTitle || `${post.title} — ${siteConfig.name} Journal`,
+    description: (post.seoDescription || post.excerpt || "").slice(0, 160),
+    path: `/blog/${post.slug}`,
+    image: post.image || DEFAULT_COVER,
+    imageAlt: post.imageAlt || post.title,
+    type: "article",
+    keywords: post.keywords,
+    publishedTime: post.publishedAt,
+    modifiedTime: post.updatedAt || post.publishedAt,
   });
 }
 
@@ -47,13 +52,16 @@ export default async function BlogDetailPage({ params }) {
     <main className="bg-background pb-20 text-foreground">
       <header className="bg-primary-dark py-14 text-white sm:py-20">
         <Container className="max-w-4xl">
-          <Link
-            href="/blog"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-gold hover:underline"
-          >
-            ← Back to Journal
-          </Link>
-          <h1 className="mt-4 font-display text-gold text-3xl font-semibold leading-tight sm:text-5xl">
+          <div className="text-xs text-sand/80">
+            <Breadcrumbs
+              items={[
+                { name: "Home", path: "/" },
+                { name: "Journal", path: "/blog" },
+                { name: post.title, path: `/blog/${post.slug}` },
+              ]}
+            />
+          </div>
+          <h1 className="mt-4 font-display text-3xl font-semibold leading-tight text-gold sm:text-5xl">
             {post.title}
           </h1>
           <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-sand/85">
@@ -76,7 +84,7 @@ export default async function BlogDetailPage({ params }) {
         <div className="relative -mt-8 aspect-[16/9] overflow-hidden rounded-3xl border border-border bg-white shadow-xl">
           <Image
             src={cover}
-            alt={post.title}
+            alt={post.imageAlt || post.title}
             fill
             priority
             sizes="(max-width: 896px) 100vw, 896px"
@@ -130,6 +138,8 @@ export default async function BlogDetailPage({ params }) {
           </Link>
         </div>
       </Container>
+
+      <JsonLd data={articleJsonLd({ ...post, image: cover })} />
     </main>
   );
 }

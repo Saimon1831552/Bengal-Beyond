@@ -1,0 +1,634 @@
+﻿===== MISSING: frontend\src\app\(public)\tours\[slug]\page.js =====
+===== MISSING: frontend\src\app\(public)\destinations\[slug]\page.js =====
+===== FILE: frontend\src\app\(public)\blog\page.js =====
+import Image from "next/image";
+import Link from "next/link";
+import Container from "@/components/ui/Container";
+import { buildMetadata } from "@/lib/seo";
+import { siteConfig } from "@/config/site";
+import { getPosts } from "@/services/content";
+
+export const revalidate = 60;
+
+export const metadata = buildMetadata({
+  title: `Travel Journal & Field Notes — ${siteConfig.name}`,
+  description:
+    "Stories, seasonal guides, permit tips, and cultural dispatches from across Bangladesh—written by local naturalists and trip planners.",
+  path: "/blog",
+});
+
+const FALLBACK_POSTS = [
+  {
+    id: "fallback-1",
+    slug: "best-places-to-visit-in-bangladesh",
+    title: "Best Places to Visit in Bangladesh: A Season-by-Season Route Guide",
+    excerpt:
+      "How to pair winter mangrove cruises in the Sundarbans with spring tea harvests in Srimangal and monsoon cloud ridges in Bandarban.",
+    author: "Bengal Beyond Editorial",
+    publishedAt: "2026-11-12",
+    body: "",
+    image:
+      "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1400&q=80",
+  },
+  {
+    id: "fallback-2",
+    slug: "travel-tips-for-first-time-visitors",
+    title: "First-Time Visitor's Field Manual: Permits, Trains, SIM Cards & Etiquette",
+    excerpt:
+      "Everything you need before landing in Dhaka—from Forest Department clearances and Chattogram hill permits to navigating Old Dhaka on foot.",
+    author: "Bengal Beyond Editorial",
+    publishedAt: "2026-11-05",
+    body: "",
+    image:
+      "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=1400&q=80",
+  },
+];
+
+const DEFAULT_COVER =
+  "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1400&q=80";
+
+function estimateReadTime(text) {
+  const words = String(text || "")
+    .replace(/<[^>]+>/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return `${Math.max(2, Math.round(words / 200))} min read`;
+}
+
+function formatDate(value) {
+  if (!value) return "Latest Dispatch";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value);
+  return parsed.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+export default async function BlogPage({ searchParams }) {
+  const params = (await searchParams) || {};
+  const query = String(params.q || "").trim().toLowerCase();
+
+  const livePosts = await getPosts();
+  const posts = (livePosts.length > 0 ? livePosts : FALLBACK_POSTS).map((p) => ({
+    ...p,
+    image: p.image || DEFAULT_COVER,
+    readTime: estimateReadTime(p.body || p.excerpt),
+  }));
+
+  const filtered = query
+    ? posts.filter(
+        (p) =>
+          p.title.toLowerCase().includes(query) ||
+          p.excerpt.toLowerCase().includes(query) ||
+          p.body.toLowerCase().includes(query)
+      )
+    : posts;
+
+  const [featured, ...rest] = filtered;
+
+  return (
+    <main className="bg-background pb-20 text-foreground">
+      <section className="border-b border-border bg-primary-dark py-16 text-white sm:py-22">
+        <Container>
+          <p className="text-xs font-semibold uppercase tracking-[0.28em] text-gold">
+            Bengal Beyond Journal · {posts.length} Dispatches
+          </p>
+          <div className="mt-3 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+            <div className="max-w-2xl">
+              <h1 className="font-display text-3xl font-semibold sm:text-5xl">
+                Field notes, seasonal guides & river stories.
+              </h1>
+              <p className="mt-3 text-sm text-sand/85 sm:text-base">
+                Written by our naturalists, heritage researchers, and trip planners across
+                Bangladesh.
+              </p>
+            </div>
+
+            <form action="/blog" method="get" className="flex w-full max-w-md gap-2">
+              <input
+                type="search"
+                name="q"
+                defaultValue={params.q || ""}
+                placeholder="Search destinations, permits, seasons…"
+                aria-label="Search journal articles"
+                className="w-full rounded-full border border-white/20 bg-white/10 px-4 py-2.5 text-xs text-white placeholder:text-white/60 outline-none backdrop-blur focus:border-gold sm:text-sm"
+              />
+              <button
+                type="submit"
+                className="btn-gold shrink-0 rounded-full px-5 py-2.5 text-xs font-semibold"
+              >
+                Search
+              </button>
+            </form>
+          </div>
+        </Container>
+      </section>
+
+      <Container className="mt-12">
+        {!featured ? (
+          <div className="rounded-3xl border border-border bg-white p-10 text-center">
+            <p className="font-display text-xl font-semibold text-primary">
+              No journal articles matched &ldquo;{params.q}&rdquo;.
+            </p>
+            <p className="mt-2 text-sm text-muted">
+              Try a broader keyword or browse all published dispatches.
+            </p>
+            <Link
+              href="/blog"
+              className="btn-gold mt-5 inline-block rounded-full px-6 py-2.5 text-xs font-semibold"
+            >
+              Show All Articles
+            </Link>
+          </div>
+        ) : (
+          <>
+            {/* Featured Lead Story */}
+            <article className="group overflow-hidden rounded-3xl border border-border bg-white shadow-sm transition hover:shadow-xl">
+              <Link href={`/blog/${featured.slug}`} className="grid grid-cols-1 lg:grid-cols-12">
+                <div className="relative aspect-[16/10] overflow-hidden lg:col-span-7 lg:aspect-auto lg:min-h-[22rem]">
+                  <Image
+                    src={featured.image}
+                    alt={featured.title}
+                    fill
+                    priority
+                    sizes="(max-width: 1024px) 100vw, 58vw"
+                    className="object-cover transition duration-500 group-hover:scale-105"
+                  />
+                </div>
+                <div className="flex flex-col justify-between p-6 sm:p-10 lg:col-span-5">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="rounded-full bg-primary/10 px-3 py-1 font-semibold text-primary">
+                        Featured Dispatch
+                      </span>
+                      <span className="text-muted">· {featured.readTime}</span>
+                    </div>
+                    <h2 className="mt-4 font-display text-2xl font-semibold leading-snug text-primary group-hover:text-accent sm:text-3xl">
+                      {featured.title}
+                    </h2>
+                    <p className="mt-3 text-sm leading-relaxed text-muted">{featured.excerpt}</p>
+                  </div>
+
+                  <div className="mt-6 flex items-center justify-between border-t border-border pt-4 text-xs">
+                    <span className="text-muted">
+                      {featured.author} · {formatDate(featured.publishedAt)}
+                    </span>
+                    <span className="font-semibold text-primary transition-transform group-hover:translate-x-1">
+                      Read full story →
+                    </span>
+                  </div>
+                </div>
+              </Link>
+            </article>
+
+            {/* Remaining Articles Grid */}
+            {rest.length > 0 && (
+              <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {rest.map((post) => (
+                  <article
+                    key={post.id}
+                    className="group flex flex-col overflow-hidden rounded-3xl border border-border bg-white transition hover:-translate-y-1 hover:shadow-lg"
+                  >
+                    <Link href={`/blog/${post.slug}`} className="flex h-full flex-col">
+                      <div className="relative aspect-[16/10] overflow-hidden">
+                        <Image
+                          src={post.image}
+                          alt={post.title}
+                          fill
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                          className="object-cover transition duration-500 group-hover:scale-105"
+                        />
+                      </div>
+                      <div className="flex flex-1 flex-col justify-between p-6">
+                        <div>
+                          <div className="flex items-center gap-2 text-xs">
+                            <span className="font-semibold text-accent">{post.author}</span>
+                            <span className="text-muted">· {post.readTime}</span>
+                          </div>
+                          <h3 className="mt-2.5 font-display text-lg font-semibold leading-snug text-primary group-hover:text-accent">
+                            {post.title}
+                          </h3>
+                          <p className="mt-2 line-clamp-3 text-sm text-muted">{post.excerpt}</p>
+                        </div>
+
+                        <div className="mt-5 flex items-center justify-between border-t border-border pt-3.5 text-xs">
+                          <span className="text-muted">{formatDate(post.publishedAt)}</span>
+                          <span className="font-semibold text-primary">Read →</span>
+                        </div>
+                      </div>
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </Container>
+    </main>
+  );
+}
+===== MISSING: frontend\src\app\(public)\blog\[slug]\page.js =====
+===== FILE: frontend\src\app\(public)\faqs\page.js =====
+"use client";
+import { useState } from "react";
+import Container from "@/components/ui/Container";
+import { Loading, ErrorBox, Empty } from "@/components/account/State";
+import useFetch from "@/hooks/useFetch";
+
+export default function FaqsPage() {
+  const { data, error, loading, reload } = useFetch("/public/faqs");
+  const [openId, setOpenId] = useState(null);
+  const [activeCategory, setActiveCategory] = useState("All");
+
+  const categories = ["All", ...new Set((data || []).map((f) => f.category))];
+  const filtered = (data || []).filter((f) => activeCategory === "All" || f.category === activeCategory);
+
+  return (
+    <Container as="main" className="py-12">
+      <div className="max-w-2xl">
+        <p className="text-xs font-bold uppercase tracking-widest text-accent">Help Center</p>
+        <h1 className="mt-2 font-display text-4xl text-primary">Frequently asked questions</h1>
+        <p className="mt-2 text-sm text-muted">Everything you need to know about bookings, permits, payments, and private tours.</p>
+      </div>
+
+      {loading ? (
+        <div className="mt-8"><Loading /></div>
+      ) : error ? (
+        <div className="mt-8"><ErrorBox error={error} onRetry={reload} /></div>
+      ) : !data?.length ? (
+        <div className="mt-8"><Empty>FAQs are being updated. Check back soon!</Empty></div>
+      ) : (
+        <>
+          <div className="mt-6 flex flex-wrap gap-2">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setActiveCategory(cat)}
+                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                  activeCategory === cat
+                    ? "bg-primary text-white"
+                    : "border border-border bg-white text-primary hover:bg-primary/5"
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-6 divide-y divide-border rounded-2xl border border-border bg-white">
+            {filtered.map((faq) => {
+              const isOpen = openId === faq.id;
+              return (
+                <div key={faq.id} className="p-5">
+                  <button
+                    type="button"
+                    onClick={() => setOpenId(isOpen ? null : faq.id)}
+                    className="flex w-full items-center justify-between gap-4 text-left"
+                  >
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-accent">{faq.category}</span>
+                      <h2 className="mt-0.5 text-base font-semibold text-primary">{faq.question}</h2>
+                    </div>
+                    <span className="text-lg font-bold text-primary">{isOpen ? "−" : "+"}</span>
+                  </button>
+                  {isOpen && (
+                    <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-muted">{faq.answer}</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </Container>
+  );
+}
+===== FILE: frontend\src\app\(public)\about\page.js =====
+import Image from "next/image";
+import Link from "next/link";
+import Container from "@/components/ui/Container";
+import { buildMetadata } from "@/lib/seo";
+import { siteConfig } from "@/config/site";
+import { getDestinations, getHighlights, getSiteInfo, getTours } from "@/services/content";
+
+export const revalidate = 60;
+
+export const metadata = buildMetadata({
+  title: `About ${siteConfig.name} — Local Journeys Across Bangladesh`,
+  description:
+    "Discover how Bengal Beyond crafts responsible, small-group, and private expeditions across the Sundarbans, Sylhet, Chittagong Hill Tracts, and ancient Bengal.",
+  path: "/about",
+});
+
+const PILLARS = [
+  {
+    num: "01",
+    title: "Dhaka-Born Route Craft",
+    body: "Every itinerary is field-tested by our Dhaka operations team—balancing river tides, forest permit windows, and unhurried village stays.",
+  },
+  {
+    num: "02",
+    title: "Licensed Naturalists & Historians",
+    body: "Travel with Forest Department-accredited Sundarbans trackers, archaeology researchers, and bilingual hill-tract hosts rather than scripted drivers.",
+  },
+  {
+    num: "03",
+    title: "Community-First Economics",
+    body: "Over 70% of ground spend stays directly with family-run tea bungalows, wooden boat crews, indigenous homestays, and local cooperatives.",
+  },
+  {
+    num: "04",
+    title: "24/7 Live Ground Support",
+    body: "From Hazrat Shahjalal airport pickup to remote border permits in Bandarban and Sajek, a dedicated trip coordinator monitors every leg.",
+  },
+];
+
+export default async function AboutPage() {
+  const [site, highlights, tours, destinations] = await Promise.all([
+    getSiteInfo(),
+    getHighlights(),
+    getTours(),
+    getDestinations(),
+  ]);
+
+  const brandName = site?.site_name || site?.siteName || siteConfig.name;
+  const tagline =
+    site?.about_headline ||
+    "Showing the world the living soul of Bengal—beyond the brochure.";
+  const storyLead =
+    site?.about_description ||
+    "Bangladesh is the world's largest river delta—a land of tidal mangrove forests, emerald tea valleys, terracotta temple cities, and warm hospitality that rarely appears on conventional travel maps. We built Bengal Beyond to open those doors safely and thoughtfully.";
+
+  const avgRating = highlights?.stats?.averageRating
+    ? `${Number(highlights.stats.averageRating).toFixed(1)}★`
+    : "4.9★";
+
+  const milestones = [
+    {
+      metric: destinations.length > 0 ? `${destinations.length}+` : "8",
+      label: "Curated Regions",
+      detail: "Destinations across Bangladesh",
+    },
+    {
+      metric: tours.length > 0 ? `${tours.length}+` : "20+",
+      label: "Active Expeditions",
+      detail: "Holiday, short & day departures",
+    },
+    {
+      metric: avgRating,
+      label: "Guest Rating",
+      detail: "Verified post-trip reviews",
+    },
+    {
+      metric: "24/7",
+      label: "Dhaka Operations",
+      detail: site?.contact_phone || "Live ground & permit support",
+    },
+  ];
+
+  const featuredReviews = (highlights?.reviews ?? []).slice(0, 3);
+
+  return (
+    <main className="bg-background text-foreground">
+      <section className="relative overflow-hidden bg-primary-dark py-20 text-white sm:py-28">
+        <Image
+          src="https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1920&q=80"
+          alt="Misty morning hills and river valleys of Bangladesh"
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover opacity-30"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-[#082B21] via-[#082B21]/75 to-transparent"
+        />
+
+        <Container className="relative z-10">
+          <p className="text-xs font-semibold uppercase tracking-[0.28em] text-gold">
+            Our Story · {site?.office_city || "Dhaka, Bangladesh"}
+          </p>
+          <h1 className="mt-4 max-w-3xl font-display text-3xl font-semibold leading-tight sm:text-5xl lg:text-6xl">
+            {tagline}
+          </h1>
+          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-sand/90 sm:text-base">
+            {storyLead}
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link
+              href="/tours"
+              className="btn-gold rounded-full px-6 py-3 text-xs font-semibold sm:text-sm"
+            >
+              Explore Curated Tours
+            </Link>
+            <Link
+              href="/contact"
+              className="rounded-full border border-white/30 bg-white/10 px-6 py-3 text-xs font-semibold text-white backdrop-blur transition hover:bg-white/20 sm:text-sm"
+            >
+              Talk to a Dhaka Planner
+            </Link>
+          </div>
+        </Container>
+      </section>
+
+      <section className="py-16 sm:py-24">
+        <Container className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-3xl shadow-xl lg:col-span-6">
+            <Image
+              src="https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=1400&q=80"
+              alt="Wooden boat navigating calm emerald waterways in Bengal"
+              fill
+              sizes="(max-width: 1024px) 100vw, 50vw"
+              className="object-cover"
+            />
+            <div className="absolute bottom-4 left-4 right-4 rounded-2xl bg-primary-dark/90 px-5 py-3.5 text-white backdrop-blur-md sm:right-auto">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
+                Field-Tested Expeditions
+              </p>
+              <p className="mt-0.5 text-xs text-sand/90">
+                {destinations.length > 0
+                  ? destinations
+                      .slice(0, 5)
+                      .map((d) => d.name)
+                      .join(" · ")
+                  : "Sundarbans · Srimangal · Sajek · Paharpur · Cox's Bazar"}
+              </p>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-accent">
+              Why {brandName}
+            </p>
+            <h2 className="mt-3 font-display text-2xl font-semibold text-primary sm:text-4xl">
+              Built for curious travellers, designed by locals who know every bend of the river.
+            </h2>
+            <div className="mt-5 space-y-4 text-sm leading-relaxed text-muted sm:text-base">
+              <p>
+                For years, visitors arriving in Dhaka faced two extremes: rigid coach packages
+                that rushed past living heritage, or fragmented logistics where forest permits,
+                ferry schedules, and hill-tract clearances turned into guesswork.
+              </p>
+              <p>
+                {brandName} bridges that gap—combining modern digital booking, transparent
+                departures, and vetted safety standards with deep local friendships across all
+                eight divisions of Bangladesh.
+              </p>
+            </div>
+
+            <div className="mt-8 grid grid-cols-2 gap-4 border-t border-border pt-7 sm:grid-cols-4">
+              {milestones.map((m) => (
+                <div key={m.label}>
+                  <p className="font-display text-2xl font-bold text-primary sm:text-3xl">
+                    {m.metric}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-foreground">{m.label}</p>
+                  <p className="mt-0.5 text-[11px] text-muted">{m.detail}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Container>
+      </section>
+
+      <section className="border-y border-border bg-white py-16 sm:py-24">
+        <Container>
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-accent">
+              How We Operate
+            </p>
+            <h2 className="mt-2 font-display text-2xl font-semibold text-primary sm:text-4xl">
+              Four commitments behind every departure
+            </h2>
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {PILLARS.map((p) => (
+              <article
+                key={p.num}
+                className="flex flex-col justify-between rounded-3xl border border-border bg-background p-6 transition hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg"
+              >
+                <div>
+                  <span className="inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+                    {p.num}
+                  </span>
+                  <h3 className="mt-4 font-display text-lg font-semibold text-primary">
+                    {p.title}
+                  </h3>
+                  <p className="mt-2.5 text-sm leading-relaxed text-muted">{p.body}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          {featuredReviews.length > 0 && (
+            <div className="mt-14 border-t border-border pt-12">
+              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-accent">
+                Verified Guest Voices
+              </p>
+              <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-3">
+                {featuredReviews.map((rev, i) => (
+                  <blockquote
+                    key={rev.id || i}
+                    className="rounded-3xl border border-border bg-background p-6"
+                  >
+                    <p className="text-xs font-semibold text-gold">
+                      {"★".repeat(Math.max(1, Math.min(5, Number(rev.rating) || 5)))}
+                    </p>
+                    <p className="mt-3 text-sm leading-relaxed text-foreground">
+                      &ldquo;{rev.comment || rev.review_text}&rdquo;
+                    </p>
+                    <footer className="mt-4 text-xs font-semibold text-primary">
+                      — {rev.reviewer_name || rev.full_name || "Verified Traveller"}
+                    </footer>
+                  </blockquote>
+                ))}
+              </div>
+            </div>
+          )}
+        </Container>
+      </section>
+
+      <section className="py-16 sm:py-20">
+        <Container>
+          <div className="rounded-3xl bg-primary-dark px-6 py-12 text-center text-white sm:px-12 sm:py-16">
+            <p className="text-xs font-semibold uppercase tracking-[0.26em] text-gold">
+              Ready When You Are
+            </p>
+            <h2 className="mx-auto mt-3 max-w-2xl font-display text-2xl font-semibold sm:text-4xl">
+              Let our Dhaka team tailor your dates, pace, and interests.
+            </h2>
+            <div className="mt-7 flex flex-wrap justify-center gap-3">
+              <Link href="/tours" className="btn-gold rounded-full px-7 py-3 text-xs font-semibold sm:text-sm">
+                Browse All Tours
+              </Link>
+              <Link
+                href="/blog"
+                className="rounded-full border border-white/25 px-7 py-3 text-xs font-semibold text-white transition hover:bg-white/10 sm:text-sm"
+              >
+                Read Field Journal
+              </Link>
+            </div>
+          </div>
+        </Container>
+      </section>
+    </main>
+  );
+}
+===== FILE: frontend\src\app\(public)\contact\page.js =====
+import Container from "@/components/ui/Container";
+import Breadcrumbs from "@/components/seo/Breadcrumbs";
+import ContactForm from "@/components/forms/ContactForm";
+import { buildMetadata } from "@/lib/seo";
+
+export const metadata = buildMetadata({ title: "Contact us", description: "Questions about a tour or booking? Send us a message.", path: "/contact" });
+
+export default function Contact() {
+  return (
+    <Container as="main" className="max-w-2xl py-10">
+      <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: "Contact", path: "/contact" }]} />
+      <h1 className="mt-4 text-4xl text-primary">Contact us</h1>
+      <p className="mt-3 text-muted">We usually reply within one working day.</p>
+      <ContactForm />
+    </Container>
+  );
+}
+===== MISSING: frontend\src\app\(public)\pages\[slug]\page.js =====
+===== FILE: frontend\src\app\manifest.js =====
+import { siteConfig } from "@/config/site";
+
+export default function manifest() {
+  return {
+    name: siteConfig.name,
+    short_name: siteConfig.name,
+    description: siteConfig.description,
+    start_url: "/",
+    display: "standalone",
+    background_color: siteConfig.backgroundColor,
+    theme_color: siteConfig.themeColor,
+    icons: [
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+  };
+}
+
+===== FILE: frontend\src\app\not-found.js =====
+import Link from "next/link";
+import { noIndexMetadata } from "@/lib/seo";
+
+export const metadata = { title: "Page not found", ...noIndexMetadata };
+
+export default function NotFound() {
+  return (
+    <main style={{ padding: "120px 24px", textAlign: "center" }}>
+      <h1>This page has wandered off</h1>
+      <p>Try our <Link className="link-underline" href="/destinations">destinations</Link> or <Link className="link-underline" href="/tours">tours</Link>.</p>
+    </main>
+  );
+}
+

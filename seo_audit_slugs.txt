@@ -1,0 +1,520 @@
+﻿===== FILE: frontend\src\app\(public)\tours\[slug]\page.js =====
+// frontend/src/app/tours/[slug]/page.js
+import { notFound } from "next/navigation";
+import Container from "@/components/ui/Container";
+import JsonLd from "@/components/seo/JsonLd";
+import TourHeroSlider from "@/components/tours/TourHeroSlider";
+import TourDetailClient from "@/components/tours/TourDetailClient";
+import { sanitizeRichHtml } from "@/lib/sanitizeRichHtml";
+import { buildMetadata } from "@/lib/seo";
+import { tourJsonLd, faqJsonLd, breadcrumbJsonLd } from "@/lib/jsonld";
+import {
+  getTour,
+  getTours,
+  getTourReviews,
+  getTourDepartures,
+  getSiteInfo,
+} from "@/services/content";
+
+export const revalidate = 60;
+
+const stripHtml = (v) =>
+  String(v || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export async function generateStaticParams() {
+  try {
+    return (await getTours()).map((t) => ({ slug: t.slug }));
+  } catch {
+    return [];
+  }
+}
+
+export async function generateMetadata({ params }) {
+  const { slug } = await params;
+  const t = await getTour(slug);
+  if (!t) return {};
+
+  return buildMetadata({
+    title: t.metaTitle || `${t.title} (${t.days} ${t.days === 1 ? "day" : "days"})`,
+    description: stripHtml(t.metaDescription || t.summary).slice(0, 160),
+    path: `/tours/${t.slug}`,
+    image: t.image,
+    imageAlt: t.imageAlt || t.title,
+    keywords: [
+      ...(t.focusKeywords || []),
+      t.title,
+      t.destination,
+      ...(t.categories || []),
+      ...(t.tags || []),
+      "Bangladesh tour",
+    ].filter(Boolean),
+  });
+}
+
+export default async function TourDetailPage({ params }) {
+  const { slug } = await params;
+  const t = await getTour(slug);
+  if (!t) notFound();
+
+  const [reviews, deps, allTours, siteInfo] = await Promise.all([
+    getTourReviews(t.id),
+    getTourDepartures(t.id),
+    getTours().catch(() => []),
+    getSiteInfo().catch(() => ({})),
+  ]);
+
+  const { total, averageRating } = reviews.summary;
+
+  const toSafeHtml = (val) => {
+    if (!val || !String(val).trim()) return "";
+    const cleaned = sanitizeRichHtml(val);
+    if (cleaned && cleaned.trim()) return cleaned;
+    // Fallback if stored as plain text without HTML tags
+    return `<p>${String(val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\n+/g, "<br />")}</p>`;
+  };
+
+  // 1. Sanitize all RichContentEditor HTML fields on the server for safe SSR
+  const overviewHtml = toSafeHtml(t.description);
+  const cancellationHtml = toSafeHtml(
+    t.cancellationPolicy || t.cancellation_policy
+  );
+  const tripNotesHtml = toSafeHtml(t.tripNotes || t.trip_notes);
+
+  const sanitizedTour = {
+    ...t,
+    itineraries: (t.itineraries || []).map((day) => ({
+      ...day,
+      descriptionHtml: sanitizeRichHtml(day.description || ""),
+    })),
+    packages: (t.packages || []).map((pkg) => ({
+      ...pkg,
+      descriptionHtml: pkg.description ? sanitizeRichHtml(pkg.description) : "",
+    })),
+  };
+
+  // 2. Related tours (matching destination first, then featured, excluding current)
+  const relatedTours = allTours
+    .filter((item) => item.slug !== t.slug)
+    .sort((a, b) => {
+      const aMatch = a.destination === t.destination ? 1 : 0;
+      const bMatch = b.destination === t.destination ? 1 : 0;
+      return bMatch - aMatch;
+    })
+    .slice(0, 4);
+
+  // 3. Deduplicated Hero Gallery Slides (cover image + gallery_items)
+  const seenUrls = new Set();
+  const heroSlides = [
+    ...(t.image ? [{ url: t.image, alt: t.imageAlt || t.title }] : []),
+    ...(Array.isArray(t.gallery)
+      ? t.gallery.map((g) => ({
+          url: typeof g === "string" ? g : g.media_url || g.url || g.image_url,
+          alt: (typeof g === "object" && (g.alt_text || g.alt)) || t.title,
+          caption: typeof g === "object" ? g.title : undefined,
+        }))
+      : []),
+  ].filter((slide) => {
+    if (!slide.url || seenUrls.has(slide.url)) return false;
+    seenUrls.add(slide.url);
+    return true;
+  });
+
+  // 4. Dynamic FAQs from DB (`faqs` table) with clean fallback
+  const dbFaqs = Array.isArray(t.faqs) ? t.faqs : [];
+  const resolvedFaqs =
+    dbFaqs.length > 0
+      ? dbFaqs.map((f) => ({
+          id: f.id,
+          category: f.category || "General",
+          q: f.question,
+          a: stripHtml(f.answer),
+          answerHtml: sanitizeRichHtml(f.answer || ""),
+        }))
+      : [
+          {
+            id: "default-1",
+            category: "Booking",
+            q: "Can I reschedule or cancel my departure date?",
+            a:
+              stripHtml(t.cancellationPolicy) ||
+              "Free date rescheduling up to 72 hours before departure, and full refunds on cancellations made at least 7 days prior.",
+          },
+        ];
+
+  // 5. Structured JSON-LD for Google Rich Results
+  const schemas = [
+    tourJsonLd({
+      ...t,
+      hasUpcomingDepartures: deps.length > 0,
+      rating: total ? { value: averageRating, count: total } : null,
+    }),
+    ...(resolvedFaqs.length > 0 ? [faqJsonLd(resolvedFaqs)] : []),
+    breadcrumbJsonLd([
+      { name: "Home", path: "/" },
+      { name: "Tours", path: "/tours" },
+      ...(t.destination && t.destinations?.[0]
+        ? [{ name: t.destination, path: `/destinations/${t.destinations[0]}` }]
+        : []),
+      { name: t.title, path: `/tours/${t.slug}` },
+    ]),
+  ];
+
+  return (
+    <main className="bg-stone-50/70 pt-6">
+      <Container>
+        <TourHeroSlider
+          tour={sanitizedTour}
+          images={heroSlides}
+          rating={{ total, averageRating }}
+        />
+
+        <TourDetailClient
+          tour={sanitizedTour}
+          overviewHtml={overviewHtml}
+          cancellationHtml={cancellationHtml}
+          tripNotesHtml={tripNotesHtml}
+          highlights={t.highlights || []}
+          inclusions={t.inclusions || []}
+          exclusions={t.exclusions || []}
+          whyBookWithUs={t.whyBookWithUs || []}
+          seasonalOffers={t.seasonalOffers || []}
+          addons={t.addons || []}
+          faqs={resolvedFaqs}
+          departures={deps}
+          reviews={reviews}
+          relatedTours={relatedTours}
+          whatsappPhone={siteInfo?.phone || siteInfo?.contact_phone || ""}
+        />
+      </Container>
+
+      <JsonLd data={schemas} />
+    </main>
+  );
+}
+===== FILE: frontend\src\app\(public)\destinations\[slug]\page.js =====
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import Container from "@/components/ui/Container";
+import Image from "@/components/ui/RemoteImage";
+import { buildMetadata } from "@/lib/seo";
+import { destinationJsonLd } from "@/lib/jsonld";
+import { getDestination, getDestinations, getToursByDestination } from "@/services/content";
+import JsonLd from "@/components/seo/JsonLd";
+import Breadcrumbs from "@/components/seo/Breadcrumbs";
+import { formatPrice } from "@/lib/format";
+
+export const revalidate = 300;
+
+const plainText = (html) =>
+  String(html || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export async function generateStaticParams() {
+  try {
+    return (await getDestinations()).map((d) => ({ slug: d.slug }));
+  } catch {
+    return [];
+  }
+}
+
+export async function generateMetadata({ params }) {
+  const { slug } = await params;
+  const d = await getDestination(slug);
+  if (!d) return {};
+  return buildMetadata({
+    title: `${d.name}, Bangladesh: Travel Guide & Tours`,
+    description: plainText(d.metaDescription || d.summary).slice(0, 160),
+    path: `/destinations/${d.slug}`,
+    image: d.image,
+    keywords: [d.name, d.region, "Bangladesh travel", "Bangladesh tours", ...(d.interests || [])].filter(Boolean),
+  });
+}
+
+export default async function DestinationPage({ params }) {
+  const { slug } = await params;
+  const d = await getDestination(slug);
+  if (!d) notFound();
+  const related = await getToursByDestination(d.slug);
+
+  return (
+    <main>
+      <Container className="pt-6">
+        <Breadcrumbs
+          items={[
+            { name: "Home", path: "/" },
+            { name: "Destinations", path: "/destinations" },
+            { name: d.name, path: `/destinations/${d.slug}` },
+          ]}
+        />
+      </Container>
+
+      <Container className="py-8">
+        <div className="max-w-3xl">
+          {d.region && (
+            <p className="text-xs font-bold uppercase tracking-widest text-accent">{d.region}</p>
+          )}
+          <h1 className="mt-2 font-display text-4xl text-primary md:text-5xl">{d.name}</h1>
+          {d.summary && <p className="mt-4 text-lg leading-relaxed text-foreground/80">{d.summary}</p>}
+        </div>
+
+        {d.image && (
+          <div className="relative mt-8 aspect-[16/9] max-h-[480px] overflow-hidden rounded-3xl">
+            <Image src={d.image} alt={d.name} fill priority className="object-cover" />
+          </div>
+        )}
+
+        {related.length > 0 && (
+          <section aria-labelledby="rt" className="mt-12">
+            <h2 id="rt" className="font-display text-2xl text-primary">
+              Tours featuring {d.name}
+            </h2>
+            <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {related.map((t) => (
+                <Link
+                  key={t.slug}
+                  href={`/tours/${t.slug}`}
+                  className="group overflow-hidden rounded-2xl border border-border bg-white transition hover:border-accent"
+                >
+                  {t.image && (
+                    <div className="relative aspect-[16/10] overflow-hidden">
+                      <Image
+                        src={t.image}
+                        alt={t.title}
+                        fill
+                        className="object-cover transition duration-500 group-hover:scale-105"
+                      />
+                    </div>
+                  )}
+                  <div className="p-5">
+                    <p className="text-xs text-muted">{t.days} {t.days === 1 ? "day" : "days"}</p>
+                    <h3 className="mt-1 font-display text-lg text-primary group-hover:text-accent">{t.title}</h3>
+                    {t.price != null && (
+                      <p className="mt-3 text-sm font-semibold text-primary">
+                        From {formatPrice(t.price, t.currency)}
+                      </p>
+                    )}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+      </Container>
+      <JsonLd data={destinationJsonLd(d)} />
+    </main>
+  );
+}
+===== FILE: frontend\src\app\(public)\blog\[slug]\page.js =====
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import Container from "@/components/ui/Container";
+import { sanitizeRichHtml } from "@/lib/sanitizeRichHtml";
+import { buildMetadata } from "@/lib/seo";
+import { siteConfig } from "@/config/site";
+import { getPost, getPosts } from "@/services/content";
+
+export const revalidate = 60;
+
+const DEFAULT_COVER =
+  "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1600&q=80";
+
+export async function generateStaticParams() {
+  const posts = await getPosts();
+  return posts.filter((p) => p.slug).map((p) => ({ slug: p.slug }));
+}
+
+export async function generateMetadata({ params }) {
+  const { slug } = await params;
+  const post = await getPost(slug);
+  if (!post) {
+    return buildMetadata({
+      title: `Travel Journal — ${siteConfig.name}`,
+      path: `/blog/${slug}`,
+    });
+  }
+  return buildMetadata({
+    title: `${post.title} — ${siteConfig.name} Journal`,
+    description: post.excerpt || "",
+    path: `/blog/${slug}`,
+  });
+}
+
+export default async function BlogDetailPage({ params }) {
+  const { slug } = await params;
+  const [post, allPosts] = await Promise.all([getPost(slug), getPosts()]);
+
+  if (!post) notFound();
+
+  const related = allPosts.filter((p) => p.slug !== slug).slice(0, 3);
+  const cover = post.image || DEFAULT_COVER;
+  const body = String(post.body || post.excerpt || "");
+
+  return (
+    <main className="bg-background pb-20 text-foreground">
+      <header className="bg-primary-dark py-14 text-white sm:py-20">
+        <Container className="max-w-4xl">
+          <Link
+            href="/blog"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-gold hover:underline"
+          >
+            ← Back to Journal
+          </Link>
+          <h1 className="mt-4 font-display text-gold text-3xl font-semibold leading-tight sm:text-5xl">
+            {post.title}
+          </h1>
+          <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-sand/85">
+            <span>{post.author}</span>
+            {post.publishedAt && (
+              <span>
+                ·{" "}
+                {new Date(post.publishedAt).toLocaleDateString("en-US", {
+                  month: "long",
+                  day: "numeric",
+                  year: "numeric",
+                })}
+              </span>
+            )}
+          </div>
+        </Container>
+      </header>
+
+      <Container className="max-w-4xl">
+        <div className="relative -mt-8 aspect-[16/9] overflow-hidden rounded-3xl border border-border bg-white shadow-xl">
+          <Image
+            src={cover}
+            alt={post.title}
+            fill
+            priority
+            sizes="(max-width: 896px) 100vw, 896px"
+            className="object-cover"
+          />
+        </div>
+
+        <article
+          className="blog-prose mx-auto mt-10 max-w-3xl text-base text-foreground"
+          dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(body) }}
+        />
+
+        {related.length > 0 && (
+          <section className="mx-auto mt-14 max-w-3xl border-t border-border pt-10">
+            <h2 className="font-display text-xl font-semibold text-primary">
+              More from the Bengal Beyond Journal
+            </h2>
+            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {related.map((item) => (
+                <Link
+                  key={item.id || item.slug}
+                  href={`/blog/${item.slug}`}
+                  className="group rounded-2xl border border-border bg-white p-4 transition hover:border-primary/40 hover:shadow-md"
+                >
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                    {item.publishedAt || "Journal"}
+                  </p>
+                  <p className="mt-1.5 line-clamp-2 font-display text-sm font-semibold text-primary group-hover:text-accent">
+                    {item.title}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <div className="mx-auto mt-14 max-w-3xl rounded-3xl border border-border bg-white p-6 sm:flex sm:items-center sm:justify-between sm:p-8">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">
+              Experience This Route
+            </p>
+            <h2 className="mt-1 font-display text-xl font-semibold text-primary">
+              Want to explore this region with a local guide?
+            </h2>
+          </div>
+          <Link
+            href="/tours"
+            className="btn-gold mt-4 inline-block shrink-0 rounded-full px-6 py-3 text-xs font-semibold sm:mt-0"
+          >
+            View Departures
+          </Link>
+        </div>
+      </Container>
+    </main>
+  );
+}
+===== FILE: frontend\src\app\(public)\pages\[slug]\page.js =====
+import { notFound } from "next/navigation";
+import Container from "@/components/ui/Container";
+import Breadcrumbs from "@/components/seo/Breadcrumbs";
+import { buildMetadata } from "@/lib/seo";
+import { formatDate } from "@/lib/format";
+
+export const revalidate = 300;
+
+const API_BASE =
+  process.env.INTERNAL_API_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  "http://localhost:5000/api";
+
+async function fetchCmsPage(slug) {
+  try {
+    const res = await fetch(`${API_BASE}/public/pages/${encodeURIComponent(slug)}`, {
+      next: { revalidate: 300 },
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json?.data || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function generateMetadata({ params }) {
+  const { slug } = await params;
+  const page = await fetchCmsPage(slug);
+  if (!page) return {};
+  return buildMetadata({
+    title: page.seo_title || page.title,
+    description: page.seo_description || page.body?.slice(0, 160),
+    path: `/pages/${page.slug}`,
+  });
+}
+
+export default async function CmsPublicPage({ params }) {
+  const { slug } = await params;
+  const data = await fetchCmsPage(slug);
+  if (!data) notFound();
+
+  return (
+    <main>
+      <Container className="pt-6">
+        <Breadcrumbs
+          items={[
+            { name: "Home", path: "/" },
+            { name: data.title, path: `/pages/${data.slug}` },
+          ]}
+        />
+      </Container>
+
+      <Container className="py-10">
+        <article className="mx-auto max-w-3xl rounded-2xl border border-border bg-white p-8 sm:p-10">
+          <h1 className="font-display text-3xl text-primary sm:text-4xl">{data.title}</h1>
+          {data.updated_at && (
+            <p className="mt-2 text-xs text-muted">Last updated {formatDate(data.updated_at)}</p>
+          )}
+
+          <div className="mt-6 space-y-4 whitespace-pre-line text-sm leading-relaxed text-primary">
+            {data.body}
+          </div>
+        </article>
+      </Container>
+    </main>
+  );
+}

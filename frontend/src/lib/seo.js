@@ -2,15 +2,11 @@ import { siteConfig } from "@/config/site";
 
 export const absoluteUrl = (path = "/") => new URL(path, `${siteConfig.url}/`).toString();
 
-/**
- * One place to build page metadata so every page gets
- * title, canonical, Open Graph and Twitter tags consistently.
- */
 export function buildMetadata({
   title,
   description = siteConfig.description,
   path = "/",
-  image,
+  image = "/social-sharing_banner.jpg",
   imageAlt,
   type = "website",
   noIndex = false,
@@ -19,10 +15,17 @@ export function buildMetadata({
   modifiedTime,
 } = {}) {
   const url = absoluteUrl(path);
-  const resolvedTitle = title || siteConfig.name;
-  const images = image
-    ? [{ url: absoluteUrl(image), width: 1200, height: 630, alt: imageAlt || resolvedTitle }]
-    : undefined;
+  const resolvedTitle = typeof title === "string" ? title : title?.absolute || siteConfig.name;
+  const resolvedImage = image ? absoluteUrl(image) : absoluteUrl("/social-sharing_banner.jpg");
+
+  const images = [
+    {
+      url: resolvedImage,
+      width: 1200,
+      height: 630,
+      alt: imageAlt || resolvedTitle,
+    },
+  ];
 
   return {
     ...(title && { title }),
@@ -36,17 +39,29 @@ export function buildMetadata({
       locale: siteConfig.locale,
       title: resolvedTitle,
       description,
-      ...(images && { images }),
+      images,
       ...(type === "article" && { publishedTime, modifiedTime }),
     },
     twitter: {
       card: "summary_large_image",
       title: resolvedTitle,
       description,
-      ...(images && { images: images.map((i) => i.url) }),
+      images: [resolvedImage],
       ...(siteConfig.twitterHandle && { creator: siteConfig.twitterHandle }),
     },
-    ...(noIndex && { robots: { index: false, follow: false } }),
+    robots: noIndex
+      ? { index: false, follow: false, nocache: true }
+      : {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            "max-image-preview": "large",
+            "max-snippet": -1,
+            "max-video-preview": -1,
+          },
+        },
   };
 }
 

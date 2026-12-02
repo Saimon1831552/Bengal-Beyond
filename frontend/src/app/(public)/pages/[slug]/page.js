@@ -3,30 +3,13 @@ import Container from "@/components/ui/Container";
 import Breadcrumbs from "@/components/seo/Breadcrumbs";
 import { buildMetadata } from "@/lib/seo";
 import { formatDate } from "@/lib/format";
+import { getCmsPage } from "@/services/content";
 
 export const revalidate = 300;
 
-const API_BASE =
-  process.env.INTERNAL_API_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "http://localhost:5000/api";
-
-async function fetchCmsPage(slug) {
-  try {
-    const res = await fetch(`${API_BASE}/public/pages/${encodeURIComponent(slug)}`, {
-      next: { revalidate: 300 },
-    });
-    if (!res.ok) return null;
-    const json = await res.json();
-    return json?.data || null;
-  } catch {
-    return null;
-  }
-}
-
 export async function generateMetadata({ params }) {
   const { slug } = await params;
-  const page = await fetchCmsPage(slug);
+  const page = await getCmsPage(slug);
   if (!page) return {};
   return buildMetadata({
     title: page.seo_title || page.title,
@@ -37,7 +20,7 @@ export async function generateMetadata({ params }) {
 
 export default async function CmsPublicPage({ params }) {
   const { slug } = await params;
-  const data = await fetchCmsPage(slug);
+  const data = await getCmsPage(slug);
   if (!data) notFound();
 
   return (

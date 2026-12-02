@@ -1,0 +1,626 @@
+﻿===== FILE: frontend\next.config.mjs =====
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  
+  reactStrictMode: true,
+  reactCompiler: true,
+  poweredByHeader: false,
+  compress: true,
+  turbopack: {
+    root: __dirname,
+  },
+  images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 60 * 60 * 24 * 7,
+    remotePatterns: [
+      { protocol: "https", hostname: "**" },
+      { protocol: "http", hostname: "localhost" },
+    ],
+  },
+  experimental: {
+    optimizePackageImports: ["framer-motion", "gsap", "leaflet"],
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+      {
+        // long-cache static media
+        source: "/images/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+    ];
+  },
+  async redirects() {
+    return [
+      // one canonical host: add real redirects here, e.g. www -> apex, old URLs -> new
+    ];
+  },
+};
+
+export default nextConfig;
+===== FILE: frontend\src\app\layout.js =====
+import { Fraunces, Manrope } from "next/font/google";
+import "./globals.css";
+import { siteConfig } from "@/config/site";
+import JsonLd from "@/components/seo/JsonLd";
+import { organizationJsonLd, websiteJsonLd } from "@/lib/jsonld";
+import SmoothScroll from "@/components/SmoothScroll";
+import Navbar from "@/components/layout/Navbar";
+import Footer from "@/components/layout/Footer";
+import MaintenanceBanner from "@/components/layout/MaintenanceBanner";
+import AuthProvider from "@/components/providers/AuthProvider";
+import { ToastProvider } from "@/components/ui/ToastProvider";
+import MicroFX from "@/components/fx/MicroFX";
+import FloatingConcierge from "@/components/landing/FloatingConcierge";
+import { getSiteInfo } from "@/services/content";
+
+const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", display: "swap", style: ["normal", "italic"] });
+const manrope  = Manrope({ subsets: ["latin"], variable: "--font-manrope", display: "swap" });
+
+export const metadata = {
+  metadataBase: new URL(siteConfig.url),
+  title: { default: `${siteConfig.name} | ${siteConfig.tagline}`, template: `%s | ${siteConfig.name}` },
+  description: siteConfig.description,
+  applicationName: siteConfig.name,
+  icons: {
+    icon: "/favicon.png",
+    shortcut: "/favicon.png",
+    apple: "/favicon.png",
+  },
+  keywords: siteConfig.keywords,
+  openGraph: {
+    type: "website",
+    siteName: siteConfig.name,
+    locale: siteConfig.locale,
+    url: siteConfig.url,
+    title: `${siteConfig.name} | ${siteConfig.tagline}`,
+    description: siteConfig.description,
+    images: [
+      {
+        url: "/social-sharing_banner.png",
+        width: 1467,
+        height: 768,
+        alt: `${siteConfig.name} - Discover Bangladesh Beyond the Ordinary`,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: siteConfig.name,
+    description: siteConfig.description,
+    images: ["/social-sharing_banner.png"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
+  },
+  verification: {
+    google: siteConfig.verification.google || undefined,
+    other: siteConfig.verification.bing ? { "msvalidate.01": siteConfig.verification.bing } : undefined,
+  },
+  formatDetection: { telephone: false },
+};
+
+export const viewport = {
+  themeColor: siteConfig.themeColor,
+  width: "device-width",
+  initialScale: 1,
+};
+
+export default async function RootLayout({ children }) {
+  const info = await getSiteInfo();
+
+  return (
+    <html lang={siteConfig.language} className={`${fraunces.variable} ${manrope.variable}`}>
+      <body className="min-h-full flex flex-col">
+        <JsonLd data={[organizationJsonLd(info), websiteJsonLd()]} />
+        <SmoothScroll>
+          <AuthProvider>
+            <ToastProvider>
+              <a href="#main" className="skip-link">Skip to content</a>
+              <Navbar />
+              <div id="main" className="flex-1">{children}</div>
+              <Footer info={info} />
+              <MaintenanceBanner info={info} />
+            </ToastProvider>
+          </AuthProvider>
+          <MicroFX />
+        </SmoothScroll>
+        <FloatingConcierge phone={info?.phone || siteConfig.contact.phone} />
+      </body>
+    </html>
+  );
+}
+===== FILE: frontend\src\app\robots.js =====
+import { siteConfig, privatePaths } from "@/config/site";
+
+export default function robots() {
+  const isProd = process.env.VERCEL_ENV ? process.env.VERCEL_ENV === "production" : process.env.NODE_ENV === "production";
+
+  // Never let staging / preview deployments get indexed
+  if (!isProd) return { rules: { userAgent: "*", disallow: "/" } };
+
+  return {
+    rules: [{ userAgent: "*", allow: "/", disallow: privatePaths.map((p) => `${p}/`).concat(privatePaths) }],
+    sitemap: `${siteConfig.url}/sitemap.xml`,
+    host: siteConfig.url,
+  };
+}
+
+===== FILE: frontend\src\app\sitemap.js =====
+import { absoluteUrl } from "@/lib/seo";
+import { getDestinations, getTours, getPosts } from "@/services/content";
+
+export const revalidate = 3600;
+
+export default async function sitemap() {
+  const now = new Date();
+  const [destinations, tours, posts] = await Promise.all([
+    getDestinations().catch(() => []),
+    getTours().catch(() => []),
+    getPosts().catch(() => []),
+  ]);
+
+  const staticRoutes = [
+    { path: "/", priority: 1.0, changeFrequency: "weekly" },
+    { path: "/destinations", priority: 0.9, changeFrequency: "weekly" },
+    { path: "/tours", priority: 0.9, changeFrequency: "weekly" },
+    { path: "/blog", priority: 0.7, changeFrequency: "weekly" },
+    { path: "/about", priority: 0.5, changeFrequency: "yearly" },
+    { path: "/contact", priority: 0.5, changeFrequency: "yearly" },
+  ].map((r) => ({ url: absoluteUrl(r.path), lastModified: now, changeFrequency: r.changeFrequency, priority: r.priority }));
+
+  const entry = (base, item, priority) => {
+    const date = item.updatedAt || item.publishedAt;
+    return {
+      url: absoluteUrl(`${base}/${item.slug}`),
+      lastModified: date ? new Date(date) : now,
+      changeFrequency: "monthly",
+      priority,
+    };
+  };
+
+  return [
+    ...staticRoutes,
+    ...destinations.map((d) => entry("/destinations", d, 0.8)),
+    ...tours.map((t) => entry("/tours", t, 0.8)),
+    ...posts.map((p) => entry("/blog", p, 0.6)),
+  ];
+}
+
+===== FILE: frontend\src\lib\jsonld.js =====
+import { siteConfig } from "@/config/site";
+import { absoluteUrl } from "@/lib/seo";
+
+const clean = (obj) => JSON.parse(JSON.stringify(obj)); // drops undefined / empty
+
+export const organizationJsonLd = (info = {}) => {
+  const safeInfo = info || {};
+  const { contact, social } = siteConfig;
+  const email = safeInfo.email || safeInfo.contact_email || safeInfo.support_email || contact?.email || undefined;
+  const phone = safeInfo.phone || safeInfo.contact_phone || safeInfo.support_phone || contact?.phone || undefined;
+  const street = safeInfo.address || contact?.address?.street || undefined;
+  const city = safeInfo.city || contact?.address?.city || undefined;
+  const country = safeInfo.country || contact?.address?.country || undefined;
+  return clean({
+    "@context": "https://schema.org",
+    "@type": "TravelAgency",
+    "@id": absoluteUrl("/#organization"),
+    name: safeInfo.site_name || siteConfig.name,
+    url: siteConfig.url,
+    logo: absoluteUrl("/Logo.png"),
+    description: safeInfo.tagline || siteConfig.description,
+    email,
+    telephone: phone,
+    address: city || street
+      ? {
+          "@type": "PostalAddress",
+          streetAddress: street,
+          addressLocality: city,
+          addressCountry: country,
+        }
+      : undefined,
+    sameAs: [
+      safeInfo.facebook_url || social.facebook,
+      safeInfo.instagram_url || social.instagram,
+      safeInfo.youtube_url || social.youtube,
+      safeInfo.x_url || social.x,
+    ].filter(Boolean),
+  });
+};
+
+export const websiteJsonLd = () =>
+  clean({
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": absoluteUrl("/#website"),
+    url: siteConfig.url,
+    name: siteConfig.name,
+    inLanguage: siteConfig.language,
+    publisher: { "@id": absoluteUrl("/#organization") },
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: absoluteUrl("/tours?q={search_term_string}"),
+      },
+      "query-input": "required name=search_term_string",
+    },
+  });
+
+export const breadcrumbJsonLd = (items) =>
+  clean({
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: item.name,
+      item: absoluteUrl(item.path),
+    })),
+  });
+
+export const destinationJsonLd = (d) =>
+  clean({
+    "@context": "https://schema.org",
+    "@type": "TouristDestination",
+    name: d.name,
+    description: d.summary,
+    url: absoluteUrl(`/destinations/${d.slug}`),
+    image: d.image ? absoluteUrl(d.image) : undefined,
+    geo:
+      d.lat != null && d.lng != null
+        ? { "@type": "GeoCoordinates", latitude: d.lat, longitude: d.lng }
+        : undefined,
+    touristType: d.interests?.length ? d.interests : undefined,
+    containedInPlace: { "@type": "Country", name: "Bangladesh" },
+  });
+
+// Only emit `offers` when a real price exists, so we never publish placeholder data
+const stripHtml = (v) => String(v || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
+export const tourJsonLd = (t) =>
+  clean({
+    "@context": "https://schema.org",
+    "@type": "TouristTrip",
+    name: t.metaTitle || t.title,
+    description: stripHtml(t.metaDescription || t.summary),
+    url: absoluteUrl(`/tours/${t.slug}`),
+    image: t.image
+      ? {
+          "@type": "ImageObject",
+          url: absoluteUrl(t.image),
+          caption: t.imageAlt || t.title,
+        }
+      : undefined,
+    touristType: t.categories?.length ? t.categories : t.category,
+    duration: t.days ? `P${t.days}D` : undefined,
+    itinerary: t.itineraries?.length
+      ? {
+          "@type": "ItemList",
+          numberOfItems: t.itineraries.length,
+          itemListElement: t.itineraries.map((day, idx) => ({
+            "@type": "ListItem",
+            position: day.day_number || idx + 1,
+            name: day.title,
+            description: stripHtml(day.description),
+          })),
+        }
+      : t.destinations?.map((slug) => ({
+          "@type": "Place",
+          name: slug.replace(/-/g, " "),
+          url: absoluteUrl(`/destinations/${slug}`),
+        })),
+    provider: { "@id": absoluteUrl("/#organization") },
+    offers:
+      t.price != null
+        ? {
+            "@type": "Offer",
+            price: Number(t.price).toFixed(2),
+            priceCurrency: t.currency || "BDT",
+            availability:
+              t.hasUpcomingDepartures === false
+                ? "https://schema.org/OutOfStock"
+                : "https://schema.org/InStock",
+            url: absoluteUrl(`/tours/${t.slug}`),
+            seller: { "@id": absoluteUrl("/#organization") },
+          }
+        : undefined,
+    aggregateRating: t.rating?.count
+      ? {
+          "@type": "AggregateRating",
+          ratingValue: t.rating.value,
+          reviewCount: t.rating.count,
+          bestRating: 5,
+          worstRating: 1,
+        }
+      : undefined,
+  });
+
+export const articleJsonLd = (p) =>
+  clean({
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: p.title,
+    description: p.excerpt,
+    keywords: p.keywords?.length ? p.keywords : undefined,
+    image: p.image ? absoluteUrl(p.image) : undefined,
+    datePublished: p.publishedAt,
+    dateModified: p.updatedAt || p.publishedAt,
+    author: { "@type": "Person", name: p.author || siteConfig.name },
+    publisher: { "@id": absoluteUrl("/#organization") },
+    mainEntityOfPage: absoluteUrl(`/blog/${p.slug}`),
+  });
+
+export const faqJsonLd = (faqs) =>
+  clean({
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map((f) => ({
+      "@type": "Question",
+      name: f.q,
+      acceptedAnswer: { "@type": "Answer", text: f.a },
+    })),
+  });
+===== MISSING: frontend\src\app\(public)\layout.js =====
+===== FILE: frontend\src\app\(public)\page.js =====
+import { buildMetadata } from "@/lib/seo";
+import { siteConfig } from "@/config/site";
+import { getDestinations, getTours, getPosts, getGallery, getHighlights } from "@/services/content";
+import { splitTours, trendingDestinations, blogCards } from "@/components/landing/data";
+
+import Hero from "@/components/landing/Hero";
+import RecentlyViewedSection from "@/components/landing/RecentlyViewedSection";
+import About from "@/components/landing/About";
+import DepthScene from "@/components/landing/DepthScene";
+import WhyChoose from "@/components/landing/WhyChoose";
+import HolidayTours from "@/components/landing/HolidayTours";
+import ShortTours from "@/components/landing/ShortTours";
+import DayTours from "@/components/landing/DayTours";
+import BangladeshMap from "@/components/landing/BangladeshMap";
+import Stats from "@/components/landing/Stats";
+import Testimonials from "@/components/landing/Testimonials";
+import FeatureShowcase from "@/components/landing/FeatureShowcase";
+import Trending from "@/components/landing/Trending";
+import Blogs from "@/components/landing/Blogs";
+import Heritage from "@/components/landing/Heritage";
+import Gallery from "@/components/landing/Gallery";
+import NewsletterBanner from "@/components/landing/NewsletterBanner";
+import TourCompareDock from "@/components/landing/TourCompareDock";
+
+export const metadata = buildMetadata({
+  title: { absolute: `${siteConfig.name} | Bangladesh Tours & Travel Experiences` },
+  description: siteConfig.description,
+  path: "/",
+});
+
+export const revalidate = 3600;
+
+const safe = async (fn, fallback = []) => {
+  try {
+    return await fn();
+  } catch {
+    return fallback;
+  }
+};
+
+export default async function HomePage() {
+  const [destinations, tours, posts, gallery, hl] = await Promise.all([
+    safe(getDestinations, []),
+    safe(getTours, []),
+    safe(getPosts, []),
+    safe(() => getGallery(9), []),
+    safe(getHighlights, { reviews: [], stats: null }),
+  ]);
+
+  const { holiday, short, day } = splitTours(tours);
+  const reviews = (hl?.reviews || []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    place: r.tourTitle,
+    stars: r.rating,
+    text: r.text,
+  }));
+  const s = hl?.stats;
+  const stats = s
+    ? [
+        { to: s.travellers, label: "Happy travellers" },
+        { to: s.tours, label: "Tours to choose from" },
+        { to: destinations.length, label: "Curated destinations" },
+        { to: 100, label: "Local guide led", suffix: "%" },
+      ].filter((x) => x.to > 0)
+    : [];
+
+  return (
+    <main>
+      <Hero destinations={destinations} tourCount={tours.length} />
+      <About />
+      <RecentlyViewedSection />
+      <DepthScene />
+      <WhyChoose />
+      <HolidayTours tours={holiday} />
+      <ShortTours tours={short} />
+      <DayTours tours={day} />
+      <BangladeshMap destinations={destinations} tours={tours} />
+      <Stats stats={stats} />
+      <Testimonials reviews={reviews} />
+      <FeatureShowcase />
+      <Trending destinations={trendingDestinations(destinations)} />
+      <Blogs posts={blogCards(posts)} />
+      <Heritage />
+      <Gallery items={gallery} />
+      <NewsletterBanner />
+      <TourCompareDock />
+    </main>
+  );
+}
+===== FILE: frontend\src\app\(public)\tours\page.js =====
+import Link from "next/link";
+import Container from "@/components/ui/Container";
+import Breadcrumbs from "@/components/seo/Breadcrumbs";
+import TourCard from "@/components/cards/TourCard";
+import TourFilters from "@/components/tours/TourFilters";
+import { buildMetadata } from "@/lib/seo";
+import { getDestinations, getCategories, searchTours } from "@/services/content";
+import { readFilters, toApiQuery, toHref, hasFilters, DURATION_OPTIONS } from "@/lib/tourFilters";
+
+const TITLE = "Bangladesh Tours & Experiences";
+const DESC = "Guided adventure, wildlife, cultural, beach, food and photography tours across Bangladesh, led by local experts.";
+
+export async function generateMetadata({ searchParams }) {
+  const f = readFilters(await searchParams);
+  const meta = buildMetadata({ title: TITLE, description: DESC, path: "/tours" }); // canonical is always /tours
+  // filtered or paged views are for people, not the index
+  return hasFilters(f) || f.page !== "1" ? { ...meta, robots: { index: false, follow: true } } : meta;
+}
+
+const EMPTY = { items: [], meta: { page: 1, limit: 12, total: 0, totalPages: 1 } };
+
+export default async function ToursPage({ searchParams }) {
+  const f = readFilters(await searchParams);
+  const [destinations, categories] = await Promise.all([getDestinations().catch(() => []), getCategories()]);
+  const dest = destinations.find((d) => d.slug === f.destination);
+
+  let result = EMPTY;
+  let failed = false;
+  if (!(f.destination && !dest)) { // an unknown destination slug can only match nothing
+    try { result = await searchTours(toApiQuery(f, dest?.id)); } catch { failed = true; }
+  }
+  const { items, meta } = result;
+
+  const chips = [
+    f.q && ["q", `“${f.q}”`],
+    dest && ["destination", dest.name],
+    f.category && ["category", categories.find((c) => String(c.id) === f.category)?.name || "Category"],
+    f.duration && ["duration", DURATION_OPTIONS.find(([v]) => v === f.duration)?.[1]],
+    f.minPrice && ["minPrice", `From ${f.minPrice}`],
+    f.maxPrice && ["maxPrice", `Up to ${f.maxPrice}`],
+    f.date && ["date", `Departs after ${f.date}`],
+    f.guests && ["guests", `${f.guests} traveller${f.guests === "1" ? "" : "s"}`],
+    f.available && ["available", "Open seats only"],
+  ].filter(Boolean);
+
+  return (
+    <Container as="main" className="py-10">
+      <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: "Tours", path: "/tours" }]} />
+      <h1 className="mt-4 text-4xl text-primary">{TITLE}</h1>
+
+      <div className="mt-8 grid gap-8 lg:grid-cols-[300px_1fr]">
+        <TourFilters values={f} destinations={destinations} categories={categories} />
+
+        <section aria-live="polite">
+          <p className="text-sm text-muted">
+            {failed ? "" : `${meta.total} tour${meta.total === 1 ? "" : "s"} found`}
+          </p>
+
+          {chips.length > 0 && (
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {chips.map(([key, text]) => (
+                <li key={key}>
+                  <Link href={toHref(f, { omit: [key] })} aria-label={`Remove filter: ${text}`}
+                    className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/20">
+                    {text} <span aria-hidden="true">×</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {failed ? (
+            <p role="alert" className="mt-6 rounded-2xl border border-terracotta/30 bg-terracotta/10 p-6 text-sm text-terracotta">
+              We couldn&apos;t load tours right now. Please try again in a moment.
+            </p>
+          ) : !items.length ? (
+            <div className="mt-6 rounded-2xl border border-dashed border-border bg-white p-10 text-center">
+              <p className="text-lg text-primary">No tours match those filters.</p>
+              <p className="mt-2 text-sm text-muted">Try a different date, a wider price range, or fewer filters.</p>
+              <Link href="/tours" className="btn-gold mt-5 inline-block rounded-full px-6 py-2.5 text-sm font-semibold">Clear filters</Link>
+            </div>
+          ) : (
+            <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+              {items.map((t) => <TourCard key={t.slug} tour={t} />)}
+            </div>
+          )}
+
+          {meta.totalPages > 1 && (
+            <nav aria-label="Pagination" className="mt-10 flex items-center justify-center gap-4 text-sm">
+              {meta.page > 1
+                ? <Link href={toHref(f, { page: meta.page - 1 })} className="rounded-full border border-primary px-4 py-2 text-primary">Previous</Link>
+                : <span className="rounded-full border border-border px-4 py-2 text-muted">Previous</span>}
+              <span>Page {meta.page} of {meta.totalPages}</span>
+              {meta.page < meta.totalPages
+                ? <Link href={toHref(f, { page: meta.page + 1 })} className="rounded-full border border-primary px-4 py-2 text-primary">Next</Link>
+                : <span className="rounded-full border border-border px-4 py-2 text-muted">Next</span>}
+            </nav>
+          )}
+        </section>
+      </div>
+    </Container>
+  );
+}
+===== MISSING: frontend\src\app\(public)\tours\[slug]\page.js =====
+===== FILE: frontend\src\app\(public)\destinations\page.js =====
+import { buildMetadata } from "@/lib/seo";
+import { getDestinations } from "@/services/content";
+import Breadcrumbs from "@/components/seo/Breadcrumbs";
+import Container from "@/components/ui/Container";
+import DestinationCard from "@/components/cards/DestinationCard";
+
+export const revalidate = 60;
+
+export const metadata = buildMetadata({
+  title: "Destinations in Bangladesh",
+  description:
+    "Explore Cox's Bazar, the Sundarbans, Sylhet, Sajek Valley, Bandarban, Saint Martin's Island, Rangamati and Srimangal.",
+  path: "/destinations",
+});
+
+export default async function DestinationsPage() {
+  const destinations = await getDestinations();
+  return (
+    <Container as="main" className="py-10">
+      <Breadcrumbs
+        items={[
+          { name: "Home", path: "/" },
+          { name: "Destinations", path: "/destinations" },
+        ]}
+      />
+      <h1 className="mt-4 text-4xl">Destinations in Bangladesh</h1>
+      {destinations.length === 0 ? (
+        <p className="mt-6 text-muted">No destinations available right now.</p>
+      ) : (
+        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {destinations.map((d) => (
+            <DestinationCard key={d.slug} destination={d} />
+          ))}
+        </div>
+      )}
+    </Container>
+  );
+}
+===== MISSING: frontend\src\app\(public)\destinations\[slug]\page.js =====
+===== MISSING: frontend\src\app\(public)\blogs\page.js =====
+===== MISSING: frontend\src\app\(public)\blogs\[slug]\page.js =====
+===== FILE: frontend\src\app\(admin)\layout.js =====
+import { noIndexMetadata } from "@/lib/seo";
+import RequireAuth from "@/components/auth/RequireAuth";
+import AdminShell from "@/components/admin/AdminShell";
+
+export const metadata = { title: "Admin", ...noIndexMetadata };
+
+export default function AdminLayout({ children }) {
+  return <RequireAuth><AdminShell>{children}</AdminShell></RequireAuth>;
+}

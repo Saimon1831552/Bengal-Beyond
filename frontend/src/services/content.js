@@ -85,13 +85,14 @@ function mapDestination(r) {
     name: r.name,
     region: r.region || r.country,
     summary: r.description || r.meta_description || "",
+    metaTitle: r.meta_title || "",
+    metaDescription: r.meta_description || "",
     image: r.featured_image_url || undefined,
     tourCount: r.published_tour_count,
-    // not provided by the API yet (JSON-LD skips them when undefined)
-    lat: undefined,
-    lng: undefined,
+    lat: r.latitude != null ? Number(r.latitude) : undefined,
+    lng: r.longitude != null ? Number(r.longitude) : undefined,
     interests: [],
-    updatedAt: undefined,
+    updatedAt: r.updated_at || undefined,
   };
 }
 
@@ -183,6 +184,7 @@ function mapSearchTour(r) {
 
 function mapPost(r) {
   const published = r.published_at ? String(r.published_at).slice(0, 10) : undefined;
+  const updated = r.updated_at ? String(r.updated_at).slice(0, 10) : published;
   return {
     id: r.id,
     slug: r.slug,
@@ -190,12 +192,15 @@ function mapPost(r) {
     excerpt: r.excerpt || "",
     author: r.author_name || "Bengal Beyond Editorial",
     publishedAt: published,
-    updatedAt: published,
+    updatedAt: updated,
     body: r.content || r.body || "",
     image: resolveAssetUrl(r.featured_image_url),
     imageAlt: r.featured_image_alt || r.title || "",
-    seoTitle: r.seo_title || r.title || "",
-    seoDescription: r.seo_description || r.excerpt || "",
+    seoTitle: r.seo_title || r.meta_title || r.title || "",
+    seoDescription: r.seo_description || r.meta_description || r.excerpt || "",
+    keywords: r.focus_keywords
+      ? String(r.focus_keywords).split(",").map((k) => k.trim()).filter(Boolean)
+      : [],
   };
 }
 
@@ -291,4 +296,13 @@ export async function getPosts() {
 export async function getPost(slug) {
   const r = await api(`/blog/${encodeURIComponent(slug)}`, 60);
   return r ? mapPost(r) : null;
+}
+
+export async function getFaqs() {
+  const data = await api("/public/faqs", 300);
+  return Array.isArray(data) ? data : (data?.items ?? []);
+}
+
+export async function getCmsPage(slug) {
+  return await api(`/public/pages/${encodeURIComponent(slug)}`, 300);
 }
