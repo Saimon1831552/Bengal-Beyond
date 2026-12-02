@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Container from "@/components/ui/Container";
@@ -55,13 +56,15 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-background/90 backdrop-blur-md">
       <Container className="flex h-16 items-center justify-between gap-3 sm:h-20">
-        <Link href="/" className="flex items-center gap-2.5 text-primary">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary-dark font-display text-lg font-bold text-gold">
-            B
-          </span>
-          <span className="font-display text-lg font-semibold tracking-tight sm:text-xl">
-            Bengal Beyond
-          </span>
+        <Link href="/" aria-label="Bengal Beyond home" className="relative block h-12 w-32 sm:h-14 sm:w-40">
+          <Image
+            src="/Logo.png"
+            alt="Bengal Beyond"
+            fill
+            priority
+            sizes="(min-width:640px) 160px, 128px"
+            className="object-contain"
+          />
         </Link>
 
         {/* Desktop Links */}

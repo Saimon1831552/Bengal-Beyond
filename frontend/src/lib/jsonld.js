@@ -17,7 +17,7 @@ export const organizationJsonLd = (info = {}) => {
     "@id": absoluteUrl("/#organization"),
     name: safeInfo.site_name || siteConfig.name,
     url: siteConfig.url,
-    logo: absoluteUrl("/icons/logo.png"),
+    logo: absoluteUrl("/Logo.png"),
     description: safeInfo.tagline || siteConfig.description,
     email,
     telephone: phone,

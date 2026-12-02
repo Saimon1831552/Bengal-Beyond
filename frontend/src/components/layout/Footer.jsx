@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import Container from "@/components/ui/Container";
@@ -53,7 +54,9 @@ export default function Footer({ info }) {
       <div className="border-t border-white/10">
         <Container className="grid grid-cols-1 gap-10 py-12 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <p className="font-display text-2xl text-white">{siteConfig.name}</p>
+            <Link href="/" aria-label="Bengal Beyond home" className="relative block h-16 w-48">
+              <Image src="/Logo.png" alt="Bengal Beyond" fill sizes="192px" className="object-contain object-left" />
+            </Link>
             <p className="mt-3 max-w-xs text-sm text-sand/80">{siteConfig.tagline}</p>
             {contact.email && <p className="mt-4 break-words text-sm">{contact.email}</p>}
             {contact.phone && <p className="break-words text-sm">{contact.phone}</p>}

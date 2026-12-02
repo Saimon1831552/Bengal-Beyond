@@ -21,6 +21,11 @@ export const metadata = {
   title: { default: `${siteConfig.name} | ${siteConfig.tagline}`, template: `%s | ${siteConfig.name}` },
   description: siteConfig.description,
   applicationName: siteConfig.name,
+  icons: {
+    icon: "/favicon.png",
+    shortcut: "/favicon.png",
+    apple: "/favicon.png",
+  },
   keywords: siteConfig.keywords,
   openGraph: {
     type: "website",
@@ -29,8 +34,21 @@ export const metadata = {
     url: siteConfig.url,
     title: `${siteConfig.name} | ${siteConfig.tagline}`,
     description: siteConfig.description,
+    images: [
+      {
+        url: "/social-sharing_banner.png",
+        width: 1467,
+        height: 768,
+        alt: `${siteConfig.name} - Discover Bangladesh Beyond the Ordinary`,
+      },
+    ],
   },
-  twitter: { card: "summary_large_image", title: siteConfig.name, description: siteConfig.description },
+  twitter: {
+    card: "summary_large_image",
+    title: siteConfig.name,
+    description: siteConfig.description,
+    images: ["/social-sharing_banner.png"],
+  },
   robots: {
     index: true,
     follow: true,
