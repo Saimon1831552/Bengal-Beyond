@@ -11,23 +11,33 @@ export default function SmoothScroll({ children }) {
     }
 
     let lenis;
-    let rafId;
+    let removeTicker;
     let cancelled = false;
 
-    import("lenis").then(({ default: Lenis }) => {
+    import("lenis").then(async ({ default: Lenis }) => {
       if (cancelled) return;
+
+      const { gsap, ScrollTrigger } = await import("@/lib/gsap");
+      if (cancelled) return;
+
       lenis = new Lenis({ duration: 1.05, smoothWheel: true });
-      const raf = (time) => {
-        lenis.raf(time);
-        rafId = requestAnimationFrame(raf);
+      const updateScrollTrigger = () => ScrollTrigger.update();
+      const updateLenis = (time) => lenis.raf(time * 1000);
+
+      lenis.on("scroll", updateScrollTrigger);
+      gsap.ticker.lagSmoothing(0);
+      gsap.ticker.add(updateLenis);
+
+      removeTicker = () => {
+        gsap.ticker.remove(updateLenis);
+        lenis.off("scroll", updateScrollTrigger);
+        lenis.destroy();
       };
-      rafId = requestAnimationFrame(raf);
     });
 
     return () => {
       cancelled = true;
-      if (rafId) cancelAnimationFrame(rafId);
-      lenis?.destroy();
+      removeTicker?.();
     };
   }, [pathname]);
 

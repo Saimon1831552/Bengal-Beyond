@@ -10,13 +10,29 @@ import { isAppRoute } from "@/lib/access";
 import NewsletterSignup from "@/components/public/NewsletterSignup";
 
 const columns = [
-  { title: "Explore", links: [["/destinations", "Destinations"], ["/tours", "Tours"], ["/blog", "Travel blog"]] },
   {
-    title: "Company",
+    title: "TRAVEL NECESSARY",
     links: [
-      ["/pages/about", "About Us"],
-      ["/pages/terms", "Terms & Conditions"],
-      ["/pages/privacy", "Privacy Policy"],
+      ["https://www.embassy-worldwide.com/country/bangladesh/", "Embassy"],
+      ["https://roambengal.com/travel-faqs", "Travel FAQs"],
+      ["https://voa.specialbranch.gov.bd/login", "Bangladesh VOA"],
+      ["https://roambengal.com/contact", "Custom Tour Booking"],
+    ],
+  },
+  {
+    title: "GUEST SUPPORT",
+    links: [
+      ["/refund-policy", "Refund & Cancellation Policy"],
+      ["/payment-policy", "Payment Policy"],
+      ["/terms-and-conditions", "Terms & Conditions"],
+    ],
+  },
+  {
+    title: "About Us",
+    links: [
+      ["/about", "About Us"],
+      ["/responsible-travel", "Responsible Travel"],
+      ["/privacy-policy", "Privacy Policy"],
       ["/contact", "Contact"],
     ],
   },
@@ -52,7 +68,7 @@ export default function Footer({ info }) {
       </Container>
 
       <div className="border-t border-white/10">
-        <Container className="grid grid-cols-1 gap-10 py-12 sm:grid-cols-2 lg:grid-cols-4">
+        <Container className="grid grid-cols-1 gap-10 py-12 sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <Link href="/" aria-label="Bengal Beyond home" className="relative block h-16 w-48">
               <Image src="/Logo.png" alt="Bengal Beyond" fill sizes="192px" className="object-contain object-left" />
@@ -78,9 +94,36 @@ export default function Footer({ info }) {
               <p className="text-sm font-semibold uppercase tracking-widest text-gold">{c.title}</p>
               <ul className="mt-4 space-y-2">
                 {c.links.map(([href, label]) => (
-                  <li key={href}><Link href={href} className="link-underline text-sm text-sand/90 hover:text-white">{label}</Link></li>
+                  <li key={href}>
+                    <Link
+                      href={href}
+                      target={href.startsWith("http") ? "_blank" : undefined}
+                      rel={href.startsWith("http") ? "noopener noreferrer" : undefined}
+                      className="link-underline text-sm text-sand/90 hover:text-white"
+                    >
+                      {label}
+                    </Link>
+                  </li>
                 ))}
               </ul>
+              {c.title === "TRAVEL NECESSARY" && (
+                <div className="mt-5 flex items-center gap-3">
+                  <Image
+                    src="/bangladesh.webp"
+                    alt="Bangladesh travel"
+                    width={96}
+                    height={96}
+                    className="h-20 w-20 rounded-lg object-contain"
+                  />
+                  <Image
+                    src="/trip23.webp"
+                    alt="Recommended on Tripadvisor"
+                    width={96}
+                    height={96}
+                    className="h-20 w-20 rounded-full object-contain"
+                  />
+                </div>
+              )}
             </nav>
           ))}
 

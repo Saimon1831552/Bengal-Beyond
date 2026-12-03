@@ -48,13 +48,7 @@ export default async function HomePage() {
   ]);
 
   const { holiday, short, day } = splitTours(tours);
-  const reviews = (hl?.reviews || []).map((r) => ({
-    id: r.id,
-    name: r.name,
-    place: r.tourTitle,
-    stars: r.rating,
-    text: r.text,
-  }));
+  const reviews = hl?.reviews || [];
   const s = hl?.stats;
   const stats = s
     ? [
@@ -77,7 +71,12 @@ export default async function HomePage() {
       <DayTours tours={day} />
       <BangladeshMap destinations={destinations} tours={tours} />
       <Stats stats={stats} />
-      <Testimonials reviews={reviews} />
+      <Testimonials
+        reviews={reviews}
+        stats={hl?.stats}
+        leftPhotoUrl="/Left_Side.png"
+        rightPhotoUrl="/Right_side.png"
+      />
       <FeatureShowcase />
       <Trending destinations={trendingDestinations(destinations)} />
       <Blogs posts={blogCards(posts)} />

@@ -12,13 +12,18 @@ export default async function sitemap() {
   ]);
 
   const staticRoutes = [
-    { path: "/", priority: 1.0, changeFrequency: "weekly" },
-    { path: "/destinations", priority: 0.9, changeFrequency: "weekly" },
-    { path: "/tours", priority: 0.9, changeFrequency: "weekly" },
-    { path: "/blog", priority: 0.7, changeFrequency: "weekly" },
-    { path: "/faqs", priority: 0.6, changeFrequency: "monthly" },
-    { path: "/about", priority: 0.5, changeFrequency: "yearly" },
-    { path: "/contact", priority: 0.5, changeFrequency: "yearly" },
+    { path: "/", priority: 1.0, changeFrequency: "daily" },
+    { path: "/tours", priority: 0.9, changeFrequency: "daily" },
+    { path: "/destinations", priority: 0.85, changeFrequency: "weekly" },
+    { path: "/blog", priority: 0.8, changeFrequency: "weekly" },
+    { path: "/about", priority: 0.7, changeFrequency: "monthly" },
+    { path: "/responsible-travel", priority: 0.7, changeFrequency: "monthly" },
+    { path: "/faqs", priority: 0.65, changeFrequency: "monthly" },
+    { path: "/contact", priority: 0.65, changeFrequency: "monthly" },
+    { path: "/payment-policy", priority: 0.6, changeFrequency: "monthly" },
+    { path: "/refund-policy", priority: 0.6, changeFrequency: "monthly" },
+    { path: "/privacy-policy", priority: 0.5, changeFrequency: "monthly" },
+    { path: "/terms-and-conditions", priority: 0.5, changeFrequency: "monthly" },
   ].map((r) => ({ url: absoluteUrl(r.path), lastModified: now, changeFrequency: r.changeFrequency, priority: r.priority }));
 
   const entry = (base, item, priority) => {

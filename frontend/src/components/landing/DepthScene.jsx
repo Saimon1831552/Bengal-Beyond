@@ -46,9 +46,10 @@ export default function DepthScene() {
           trigger: root.current,
           start: "top top",
           end: "+=250%",
-          scrub: 1.1,
+          scrub: 0.7,
           pin: true,
           anticipatePin: 1,
+          invalidateOnRefresh: true,
         },
       });
 
@@ -59,9 +60,9 @@ export default function DepthScene() {
         .to("[data-water-glint]", { opacity: 0.85, scaleX: 1.35 }, 0)
 
         // Realistic 2.5D photographic depth planes
-        .to("[data-plane-far]", { scale: 1.12, yPercent: 3 }, 0)
-        .to("[data-plane-mid]", { scale: 1.26, yPercent: 7, opacity: 0.95 }, 0)
-        .to("[data-plane-near]", { scale: 1.48, yPercent: 14, opacity: 0.45 }, 0)
+        .to("[data-plane-far]", { scale: 1.08, yPercent: 2 }, 0)
+        .to("[data-plane-mid]", { scale: 1.12, yPercent: 5, opacity: 0.95 }, 0)
+        .to("[data-plane-near]", { scale: 1.18, yPercent: 8, opacity: 0.45 }, 0)
 
         // Drifting atmospheric river mist & distant birds
         .to("[data-mist-left]", { xPercent: -18, opacity: 0.55 }, 0)
