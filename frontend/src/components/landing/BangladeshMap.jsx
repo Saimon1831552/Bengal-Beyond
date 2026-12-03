@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import Image from "next/image";
@@ -20,6 +20,10 @@ const BangladeshRealMapCanvas = dynamic(() => import("./BangladeshRealMapCanvas"
 
 export default function BangladeshMap({ destinations = [], tours = [] }) {
   const [selectedId, setSelectedId] = useState(BANGLADESH_REGIONS[0].id);
+  const [locationSource, setLocationSource] = useState("map");
+  const [locationStatus, setLocationStatus] = useState("");
+  const [isLocating, setIsLocating] = useState(false);
+  const locationRequestId = useRef(0);
 
   const activeRegion = useMemo(
     () => BANGLADESH_REGIONS.find((r) => r.id === selectedId) || BANGLADESH_REGIONS[0],
@@ -35,15 +39,83 @@ export default function BangladeshMap({ destinations = [], tours = [] }) {
 
   const matchedTours = useMemo(() => {
     const keys = activeRegion.keywords;
-    const direct = tours.filter((t) =>
-      keys.some((k) => `${t.title} ${t.destination || ""} ${t.summary || ""}`.toLowerCase().includes(k))
+    return tours.filter((tour) =>
+      keys.some((keyword) =>
+        `${tour.title || ""} ${tour.destination || ""} ${(tour.destinations || []).join(" ")} ${tour.summary || ""}`
+          .toLowerCase()
+          .includes(keyword)
+      )
     );
-    return (direct.length ? direct : tours).slice(0, 2);
   }, [activeRegion, tours]);
 
   const exploreHref = matchedDestination
     ? `/destinations/${matchedDestination.slug}`
     : `/tours?q=${encodeURIComponent(activeRegion.name.split("&")[0].trim())}`;
+
+  const selectMapRegion = (regionId) => {
+    locationRequestId.current += 1;
+    setIsLocating(false);
+    setLocationSource("map");
+    setLocationStatus("");
+    setSelectedId(regionId);
+  };
+
+  const useCurrentLocation = () => {
+    const requestId = ++locationRequestId.current;
+    if (!navigator.geolocation) {
+      setLocationStatus("Location access is not available in this browser. Choose a region on the map.");
+      return;
+    }
+
+    setIsLocating(true);
+    setLocationStatus("Finding your location…");
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        if (requestId !== locationRequestId.current) return;
+        setIsLocating(false);
+        const { latitude, longitude } = coords;
+        const isInBangladesh =
+          latitude >= 20.5 && latitude <= 26.7 && longitude >= 88 && longitude <= 92.8;
+
+        if (!isInBangladesh) {
+          setLocationSource("map");
+          setLocationStatus("Your location is outside our Bangladesh regions. Choose a region on the map.");
+          return;
+        }
+
+        const distanceTo = (region) => {
+          const toRadians = (degrees) => (degrees * Math.PI) / 180;
+          const latitudeDelta = toRadians(region.lat - latitude);
+          const longitudeDelta = toRadians(region.lng - longitude);
+          const a =
+            Math.sin(latitudeDelta / 2) ** 2 +
+            Math.cos(toRadians(latitude)) *
+              Math.cos(toRadians(region.lat)) *
+              Math.sin(longitudeDelta / 2) ** 2;
+          return 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        };
+        const nearestRegion = BANGLADESH_REGIONS.reduce((nearest, region) =>
+          distanceTo(region) < distanceTo(nearest) ? region : nearest
+        );
+
+        setSelectedId(nearestRegion.id);
+        setLocationSource("gps");
+        setLocationStatus(`Showing tours near your location: ${nearestRegion.name}.`);
+      },
+      (error) => {
+        if (requestId !== locationRequestId.current) return;
+        setIsLocating(false);
+        const message = error.code === 1
+          ? "Location permission was denied. Choose a region on the map instead."
+          : error.code === 3
+            ? "Location lookup timed out. Try again or choose a region on the map."
+            : "Your location could not be determined. Choose a region on the map.";
+        setLocationSource("map");
+        setLocationStatus(message);
+      },
+      { enableHighAccuracy: false, maximumAge: 300000, timeout: 10000 }
+    );
+  };
 
   return (
     <section className="relative overflow-hidden bg-background py-20 sm:py-24" id="explore-map">
@@ -51,7 +123,7 @@ export default function BangladeshMap({ destinations = [], tours = [] }) {
         <SectionHeader
           eyebrow="Interactive Expedition Map"
           title="Explore Bangladesh by region"
-          subtitle="Click any marker on the live map to fly to the region, check travel times from Dhaka, and browse matching departures."
+          subtitle="Choose a region or use your location to find published tours nearby."
         />
 
         <div className="grid items-stretch gap-6 lg:grid-cols-[1.15fr_0.95fr] lg:gap-8">
@@ -60,17 +132,35 @@ export default function BangladeshMap({ destinations = [], tours = [] }) {
               <span className="font-semibold uppercase tracking-widest text-gold">
                 Live Map · {activeRegion.lat.toFixed(2)}°N, {activeRegion.lng.toFixed(2)}°E
               </span>
-              <span>Click markers or pills to fly</span>
+              <button
+                type="button"
+                onClick={locationSource === "gps"
+                  ? () => {
+                      locationRequestId.current += 1;
+                      setIsLocating(false);
+                      setLocationSource("map");
+                      setLocationStatus("Choose a region on the map to browse tours.");
+                    }
+                  : useCurrentLocation}
+                disabled={isLocating}
+                className="rounded-full border border-white/25 px-3 py-1.5 font-semibold text-white transition hover:border-gold hover:text-gold disabled:cursor-wait disabled:opacity-60"
+              >
+                {isLocating
+                  ? "Finding location…"
+                  : locationSource === "gps"
+                    ? "Choose on map"
+                    : "Use my location"}
+              </button>
             </div>
 
-            <BangladeshRealMapCanvas selectedId={selectedId} onSelect={setSelectedId} />
+            <BangladeshRealMapCanvas selectedId={selectedId} onSelect={selectMapRegion} />
 
             <div className="mt-4 flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible scrollbar-none [&::-webkit-scrollbar]:hidden">
               {BANGLADESH_REGIONS.map((r) => (
                 <button
                   key={r.id}
                   type="button"
-                  onClick={() => setSelectedId(r.id)}
+                  onClick={() => selectMapRegion(r.id)}
                   className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                     r.id === activeRegion.id
                       ? "bg-gold font-semibold text-primary-dark shadow-md"
@@ -81,6 +171,14 @@ export default function BangladeshMap({ destinations = [], tours = [] }) {
                 </button>
               ))}
             </div>
+            {locationStatus && (
+              <p aria-live="polite" className="mt-3 px-1 text-xs text-sand/85">
+                {locationStatus}
+              </p>
+            )}
+            <p className="mt-2 px-1 text-[11px] text-sand/65">
+              Your coordinates are used only in this browser to choose a nearby region.
+            </p>
           </div>
 
           <AnimatePresence mode="wait">
@@ -125,32 +223,38 @@ export default function BangladeshMap({ destinations = [], tours = [] }) {
                     ))}
                   </ul>
 
-                  {matchedTours.length > 0 && (
-                    <div className="mt-5 border-t border-border pt-4">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-                        Recommended Departures
-                      </p>
+                  <div className="mt-5 border-t border-border pt-4">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+                      Published Tours in This Region
+                    </p>
+                    {matchedTours.length > 0 ? (
                       <div className="mt-2.5 space-y-2">
-                        {matchedTours.map((t) => (
+                        {matchedTours.slice(0, 3).map((tour) => (
                           <Link
-                            key={t.slug}
-                            href={`/tours/${t.slug}`}
+                            key={tour.slug}
+                            href={`/tours/${tour.slug}`}
                             className="flex items-center justify-between gap-2 rounded-2xl border border-border px-4 py-2.5 text-sm transition hover:border-accent hover:bg-background/60"
                           >
                             <div className="min-w-0">
-                              <p className="truncate font-semibold text-primary">{t.title}</p>
-                              <p className="text-xs text-muted">{t.days} {t.days === 1 ? "day" : "days"}</p>
+                              <p className="truncate font-semibold text-primary">{tour.title}</p>
+                              <p className="text-xs text-muted">
+                                {tour.days} {tour.days === 1 ? "day" : "days"}
+                              </p>
                             </div>
-                            {t.price != null && (
+                            {tour.price != null && (
                               <span className="shrink-0 font-semibold text-terracotta">
-                                {formatPrice(t.price, t.currency || "BDT")} →
+                                {formatPrice(tour.price, tour.currency || "BDT")} →
                               </span>
                             )}
                           </Link>
                         ))}
                       </div>
-                    </div>
-                  )}
+                    ) : (
+                      <p className="mt-2.5 rounded-2xl bg-background px-4 py-3 text-sm text-muted">
+                        No published tours currently match this region. Try another location or browse all tours.
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="mt-6 flex flex-wrap gap-3">
