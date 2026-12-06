@@ -9,17 +9,24 @@ const REVALIDATE = 3600;
 const TOUR_REVALIDATE = 300;
 
 async function api(path, revalidate = REVALIDATE) {
+  const url = `${API}${path}`;
   try {
-    const res = await fetch(`${API}${path}`, {
+    const res = await fetch(url, {
       headers: { Accept: "application/json" },
       next: { revalidate },
     });
-    // Missing or malformed slug -> treat as "not found" so pages call notFound()
-    if ([400, 404, 422].includes(res.status)) return null;
-    if (!res.ok) return null;
+    if ([400, 404, 422].includes(res.status)) {
+      console.warn(`[content.js] ${res.status} for ${url}`);
+      return null;
+    }
+    if (!res.ok) {
+      console.error(`[content.js] HTTP ${res.status} for ${url}`);
+      return null;
+    }
     const json = await res.json();
     return json.data;
-  } catch {
+  } catch (err) {
+    console.error(`[content.js] Fetch failed for ${url}:`, err?.message || err);
     return null;
   }
 }
