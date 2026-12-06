@@ -2,7 +2,8 @@ const { pool, withTransaction } = require("../../config/db");
 
 async function findUserByEmail(email) {
   const [rows] = await pool.execute(
-    "SELECT id, email, account_status, email_verified_at FROM users WHERE email = ? LIMIT 1", [email],
+    "SELECT id, email, account_status, email_verified_at FROM users WHERE email = ? LIMIT 1",
+    [email],
   );
   return rows[0] || null;
 }
@@ -19,21 +20,38 @@ async function consumeActionToken({ tokenHash, type }) {
     const [[row]] = await conn.execute(
       `SELECT id, user_id FROM user_action_tokens
        WHERE token_hash = ? AND token_type = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()
-       FOR UPDATE`, [tokenHash, type],
+       FOR UPDATE`,
+      [tokenHash, type],
     );
     if (!row) return null;
     const [updated] = await conn.execute(
-      "UPDATE user_action_tokens SET used_at = UTC_TIMESTAMP() WHERE id = ? AND used_at IS NULL", [row.id],
+      "UPDATE user_action_tokens SET used_at = UTC_TIMESTAMP() WHERE id = ? AND used_at IS NULL",
+      [row.id],
     );
     return updated.affectedRows === 1 ? row.user_id : null;
   });
 }
 
 async function markEmailVerified(userId) {
-  await pool.execute(
-    "UPDATE users SET email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id = ? AND account_status = 'active'",
-    [userId],
-  );
+  await withTransaction(async (conn) => {
+    await conn.execute(
+      "UPDATE users SET email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id = ? AND account_status = 'active'",
+      [userId],
+    );
+    const [[user]] = await conn.execute(
+      "SELECT email FROM users WHERE id = ? LIMIT 1",
+      [userId],
+    );
+    if (user?.email) {
+      await conn.execute(
+        `UPDATE bookings
+            SET user_id = ?, updated_at = UTC_TIMESTAMP()
+          WHERE user_id IS NULL
+            AND LOWER(TRIM(customer_email)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(?)) COLLATE utf8mb4_unicode_ci`,
+        [userId, user.email],
+      );
+    }
+  });
 }
 
 async function updatePasswordAndRevokeSessions(userId, passwordHash) {
@@ -44,4 +62,10 @@ async function updatePasswordAndRevokeSessions(userId, passwordHash) {
   });
 }
 
-module.exports = { findUserByEmail, createActionToken, consumeActionToken, markEmailVerified, updatePasswordAndRevokeSessions };
+module.exports = {
+  findUserByEmail,
+  createActionToken,
+  consumeActionToken,
+  markEmailVerified,
+  updatePasswordAndRevokeSessions,
+};

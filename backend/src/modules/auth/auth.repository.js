@@ -20,6 +20,19 @@ async function findPublicUserById(id) {
   return rows[0] || null;
 }
 
+async function claimGuestBookings(userId, email, executor = pool) {
+  if (!userId || !email) return 0;
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const [result] = await executor.execute(
+    `UPDATE bookings
+        SET user_id = ?, updated_at = UTC_TIMESTAMP()
+      WHERE user_id IS NULL
+        AND LOWER(TRIM(customer_email)) COLLATE utf8mb4_unicode_ci = LOWER(TRIM(?)) COLLATE utf8mb4_unicode_ci`,
+    [userId, normalizedEmail],
+  );
+  return result.affectedRows || 0;
+}
+
 async function createCustomer({ email, passwordHash, fullName, phone, nationality }) {
   return withTransaction(async (conn) => {
     const [result] = await conn.execute(
@@ -35,6 +48,9 @@ async function createCustomer({ email, passwordHash, fullName, phone, nationalit
       "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)",
       [result.insertId, role.id],
     );
+
+    await claimGuestBookings(result.insertId, email, conn);
+
     return result.insertId;
   });
 }
@@ -97,6 +113,7 @@ module.exports = {
   findUserByEmail,
   findPublicUserById,
   createCustomer,
+  claimGuestBookings,
   saveRefreshToken,
   rotateRefreshToken,
   revokeRefreshToken,

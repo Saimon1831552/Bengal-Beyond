@@ -92,6 +92,7 @@ async function login({ email, password }, req) {
     await repo.updatePasswordHash(user.id, await hashPassword(password));
   }
   await repo.touchLastLogin(user.id);
+  await repo.claimGuestBookings(user.id, user.email);
   const session = await issueSession(user, req);
   await recordSecurityEvent({
     action: "auth.login.success",
